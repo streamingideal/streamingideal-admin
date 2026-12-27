@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Streaming Ideal — Gestor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070d19;
+      --bg-glow-1: rgba(56, 189, 248, 0.16);
+      --bg-glow-2: rgba(250, 204, 21, 0.08);
+      --card: rgba(15, 25, 45, 0.78);
+      --card-solid: #101b31;
+      --card2: rgba(7, 14, 28, 0.85);
+      --txt: #f1f5f9;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.18);
+      --border-strong: rgba(56, 189, 248, 0.45);
+      --acc: #38bdf8;
+      --gold: #facc15;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+    }
+    * { box-sizing: border-box; font-family: "Inter", system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 0 14px 36px;
+      background:
+        radial-gradient(circle at 12% 0%, var(--bg-glow-1), transparent 44%),
+        radial-gradient(circle at 92% 8%, var(--bg-glow-2), transparent 38%),
+        var(--bg);
+      color: var(--txt);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    .shell { max-width: 780px; margin: 0 auto; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      margin: 0 -14px 14px;
+      background: rgba(7, 13, 25, 0.84);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      display: grid; place-items: center; flex-shrink: 0;
+      background: linear-gradient(135deg, #38bdf8 0%, #2563eb 65%, #facc15 160%);
+      color: #051021; font-weight: 800; font-size: 0.92rem;
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.28);
+    }
+    h1 {
+      font-size: 1.05rem; font-weight: 800; letter-spacing: -0.02em; margin: 0;
+      background: linear-gradient(90deg, #f8fafc 0%, #7dd3fc 70%, #fde047 130%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .brand-sub { font-size: 0.72rem; color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    h2 { font-size: 0.96rem; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 10px; color: #f8fafc; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    /* Botón hamburguesa (3 rayitas) */
+    .menu-btn {
+      width: 40px; height: 40px; padding: 0; margin: 0; flex-shrink: 0;
+      display: grid; place-items: center; border-radius: 11px;
+      background: var(--card2); border: 1px solid var(--border);
+      color: var(--txt); box-shadow: none; cursor: pointer;
+    }
+    .menu-btn:hover, .menu-btn[aria-expanded="true"] {
+      border-color: var(--border-strong);
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .burger { width: 18px; display: flex; flex-direction: column; gap: 4px; }
+    .burger span { display: block; height: 2px; border-radius: 999px; background: #e2e8f0; transition: transform 0.18s ease, opacity 0.18s ease; }
+
+    /* Menú desplegable de secciones */
+    .nav-backdrop {
+      position: fixed; inset: 0; z-index: 45;
+      background: rgba(2, 6, 23, 0.56); backdrop-filter: blur(4px);
+      display: none;
+    }
+    .nav-backdrop.abierto { display: block; }
+    .nav-drawer {
+      position: fixed; top: 64px; left: 14px; z-index: 50;
+      width: min(280px, calc(100vw - 28px));
+      background: var(--card-solid); border: 1px solid var(--border-strong);
+      border-radius: 16px; padding: 8px; box-shadow: 0 22px 50px rgba(0, 0, 0, 0.65);
+      display: none; flex-direction: column; gap: 4px;
+    }
+    .nav-drawer.abierto { display: flex; }
+    .nav-item {
+      width: 100%; margin: 0; padding: 11px 13px; border-radius: 11px;
+      display: flex; justify-content: space-between; align-items: center;
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      font-weight: 700; font-size: 0.88rem; text-align: left; box-shadow: none;
+    }
+    .nav-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--txt); }
+    .nav-item.activa {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(37, 99, 235, 0.18));
+      color: #e0f2fe; border-color: var(--border-strong);
+    }
+    .nav-tag { font-size: 0.7rem; color: var(--acc); font-weight: 600; }
+
+    .caja {
+      background: var(--card); padding: 14px; border-radius: 16px; margin-bottom: 12px;
+      border: 1px solid var(--border); backdrop-filter: blur(14px); box-shadow: var(--shadow);
+    }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-bottom: 14px; }
+    @media (min-width: 600px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+    .stat {
+      background: linear-gradient(160deg, rgba(20, 34, 60, 0.85), rgba(9, 17, 33, 0.88));
+      padding: 12px; border-radius: 14px; border: 1px solid var(--border);
+      position: relative; overflow: hidden;
+    }
+    .stat::after {
+      content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+      background: linear-gradient(90deg, var(--acc), transparent); opacity: 0.65;
+    }
+    .stat .lbl { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+    .stat .val { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; font-size: 1.02rem; font-weight: 700; margin-top: 4px; color: #f8fafc; }
+
+    input, select, textarea, button {
+      width: 100%; padding: 10px 12px; margin-bottom: 9px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--card2); color: var(--txt);
+      font-size: 0.9rem; transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.08s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none; border-color: var(--acc); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+    textarea { min-height: 60px; resize: vertical; }
+    button {
+      background: linear-gradient(135deg, #38bdf8, #0284c7);
+      color: #04111f; font-weight: 700; border: none; cursor: pointer;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.28);
+    }
+    button:active { transform: scale(0.98); }
+    .btn-gris { background: rgba(51, 65, 85, 0.75); color: #e2e8f0; border: 1px solid var(--border); box-shadow: none; }
+    .btn-verde { background: linear-gradient(135deg, #22c55e, #15803d); color: #052010; box-shadow: 0 4px 14px rgba(34, 197, 94, 0.22); }
+    .btn-ambar { background: linear-gradient(135deg, #facc15, #d97706); color: #1f1300; box-shadow: 0 4px 14px rgba(245, 158, 11, 0.2); }
+    .btn-rojo { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; box-shadow: none; }
+    .btn-sm { padding: 7px 11px; font-size: 0.78rem; margin-bottom: 0; width: auto; border-radius: 9px; }
+
+    .fila { display: flex; gap: 7px; flex-wrap: wrap; }
+    .fila > * { flex: 1; min-width: 82px; margin-bottom: 0; }
+    .label-btn {
+      display: flex; align-items: center; justify-content: center; padding: 10px 12px;
+      border-radius: 10px; background: rgba(51, 65, 85, 0.75); color: #e2e8f0;
+      border: 1px solid var(--border); font-weight: 700; font-size: 0.88rem; cursor: pointer; flex: 1; min-width: 84px;
+    }
+    .filtro-activo {
+      outline: 1.5px solid var(--acc);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(2, 132, 199, 0.18));
+      color: #f0f9ff;
+    }
+    .aviso { font-size: 0.82rem; color: var(--acc); min-height: 1.1em; margin-top: 5px; font-weight: 500; }
+    .respaldo-meta { font-size: 0.78rem; color: var(--muted); margin: 4px 0 8px; }
+    .respaldo-meta.alerta { color: var(--gold); font-weight: 600; }
+
+    .item {
+      background: var(--card); padding: 14px; border-radius: 15px; margin-bottom: 11px;
+      border: 1px solid var(--border); border-left: 4px solid var(--ok);
+      backdrop-filter: blur(12px); box-shadow: var(--shadow);
+    }
+    .item.vence { border-left-color: var(--gold); }
+    .item.vencido { border-left-color: var(--bad); }
+    .item.archivada, .item.norenovo { border-left-color: #64748b; opacity: 0.92; }
+    .meta { color: var(--muted); font-size: 0.82rem; margin: 5px 0 9px; line-height: 1.45; }
+    .badge {
+      display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.71rem; font-weight: 700; background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28); margin-left: 7px;
+    }
+    .badge-saldo { background: rgba(250, 204, 21, 0.14); color: #fde047; border-color: rgba(250, 204, 21, 0.35); }
+    .badge-off { background: rgba(100, 116, 139, 0.18); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.3); }
+
+    .srv-box {
+      background: var(--card2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 9px 11px; margin-bottom: 9px; font-size: 0.83rem;
+    }
+    .srv-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 6px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .srv-row:last-child { border-bottom: none; }
+    .oculto { display: none !important; }
+    details { margin-top: 9px; background: var(--card2); border: 1px solid var(--border); border-radius: 11px; padding: 8px 11px; font-size: 0.81rem; }
+    summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+    .hist-row { padding: 7px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.12); color: #cbd5e1; font-size: 0.82rem; }
+    .hist-row:last-child { border-bottom: none; }
+    .precio-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-bottom: 9px; }
+    .precio-item { background: var(--card2); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); }
+    .precio-item label { display: block; font-size: 0.74rem; color: var(--muted); margin-bottom: 3px; font-weight: 600; }
+    .precio-item input { margin-bottom: 0; padding: 6px 8px; font-size: 0.86rem; font-family: "JetBrains Mono", monospace; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center;
+      padding: 14px; z-index: 60;
+    }
+    .modal-bg.abierto { display: flex; }
+    .modal {
+      width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto;
+      background: var(--card-solid); border: 1px solid var(--border-strong);
+      border-radius: 16px; padding: 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .factura-preview {
+      width: 100%; height: auto; border-radius: 12px;
+      border: 1px solid var(--border); margin-bottom: 10px; display: block;
+      background: #070d19;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="topbar-left">
+        <button type="button" id="btnMenu" class="menu-btn" aria-label="Abrir menú de secciones" aria-expanded="false" onclick="toggleMenu()">
+          <span class="burger" aria-hidden="true"><span></span><span></span><span></span></span>
+        </button>
+        <div class="brand">
+          <div class="brand-mark">SI</div>
+          <div>
+            <h1>Streaming Ideal</h1>
+            <div id="seccionActualLabel" class="brand-sub">Asignaciones</div>
+          </div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button type="button" id="btnPrivacidad" class="btn-gris btn-sm" onclick="togglePrivacidad()">Captura: OFF</button>
+      </div>
+    </div>
+
+    <div id="navBackdrop" class="nav-backdrop" onclick="cerrarMenu()"></div>
+    <nav id="navDrawer" class="nav-drawer" aria-label="Secciones del gestor">
+      <button type="button" id="tab-asignaciones" class="nav-item activa" data-tab="asignaciones">
+        <span>Asignaciones</span><span class="nav-tag">Principal</span>
+      </button>
+      <button type="button" id="tab-historial" class="nav-item" data-tab="historial">
+        <span>Historial</span><span class="nav-tag">Compras</span>
+      </button>
+      <button type="button" id="tab-cuentas" class="nav-item" data-tab="cuentas">
+        <span>Mis Cuentas</span><span class="nav-tag">Inventario</span>
+      </button>
+      <button type="button" id="tab-reportes" class="nav-item" data-tab="reportes">
+        <span>Reportes</span><span class="nav-tag">Caja</span>
+      </button>
+      <button type="button" id="tab-catalogo" class="nav-item" data-tab="catalogo">
+        <span>Catálogo WA</span><span class="nav-tag">Lista</span>
+      </button>
+    </nav>
+
+    <div class="stats" id="stats"></div>
+
+    <!-- VISTA ASIGNACIONES -->
+    <div id="vista-asignaciones">
+      <div class="caja">
+        <h2>Tasa del día (referencia Pago Móvil)</h2>
+        <div class="fila">
+          <input id="tasaBs" type="number" step="0.01" min="0" placeholder="Tasa Bs / USD (ej. 52.40)" oninput="guardarTasa()" />
+          <button type="button" class="btn-gris" onclick="limpiarTasa()">Quitar Bs</button>
+        </div>
+      </div>
+
+      <div class="caja">
+        <h2>Nueva asignación a cliente</h2>
+        <input id="nombre" placeholder="Nombre o alias del cliente" />
+        <input id="whatsapp" type="tel" placeholder="WhatsApp (ej. 584121234567 o 04121234567)" />
+
+        <div class="srv-box">
+          <div class="meta" style="margin-top:0;"><strong>Servicio a agregar</strong> (precio automático de lista, editable + % rebaja)</div>
+          <div class="fila" style="margin-bottom:8px;">
+            <select id="plataforma" onchange="onCambioPlataformaNuevo()">
+              <option>Netflix</option>
+              <option>Disney+</option>
+              <option>HBO Max</option>
+              <option>Prime Video</option>
+              <option>Paramount+</option>
+              <option>Flujo TV</option>
+              <option>Crunchyroll</option>
+              <option>ViX</option>
+              <option>Spotify</option>
+              <option>YouTube</option>
+              <option>Canva</option>
+              <option>Apple TV</option>
+              <option>Universal+</option>
+            </select>
+            <select id="tipo">
+              <option value="pantalla">Pantalla / Perfil</option>
+              <option value="cuenta">Cuenta completa</option>
+            </select>
+          </div>
+          <select id="cuentaSelect" onchange="autocompletarDesdeCuenta('cuentaSelect', 'detalle', 'costo')">
+            <option value="">-- Vincular cuenta del inventario (opcional) --</option>
+          </select>
+          <div class="fila" style="margin-bottom:8px;">
+            <input id="detalle" placeholder="Perfil / Correo (ej. Perfil 2)" oninput="verificarDuplicado()" />
+            <input id="pin" placeholder="PIN (opcional)" />
+          </div>
+          <div class="fila" style="margin-bottom:8px;">
+            <input id="costo" type="number" step="0.01" placeholder="Costo ($)" />
+            <input id="rebaja" type="number" step="0.1" min="0" max="100" placeholder="% Rebaja" oninput="onCambioRebajaNuevo()" />
+            <input id="precio" type="number" step="0.01" placeholder="Precio venta ($)" oninput="precioEditadoNuevo = true" />
+          </div>
+          <div class="fila" style="margin-bottom:8px;">
+            <select id="metodo">
+              <option value="Pago Móvil">Pago Móvil</option>
+              <option value="USDT">USDT</option>
+              <option value="Transferencia">Transferencia</option>
+              <option value="Efectivo">Efectivo</option>
+              <option value="Otro">Otro</option>
+            </select>
+            <input id="vence" type="date" />
+          </div>
+          <button type="button" class="btn-gris" onclick="agregarServicioAlCarrito()">+ Agregar otro servicio a este cliente</button>
+          <div id="carritoServicios"></div>
+        </div>
+
+        <div class="fila" style="margin-bottom:8px;">
+          <input id="abonoInicial" type="number" step="0.01" min="0" placeholder="Abono inicial ($) — vacío = pagó todo" />
+        </div>
+        <div id="avisoDup" class="aviso" style="color: var(--gold);"></div>
+        <textarea id="notas" placeholder="Notas (restricciones, reemplazos, etc.)"></textarea>
+        <button type="button" onclick="guardarAsignacionCliente()">Guardar asignación y generar factura</button>
+
+        <div id="respaldoMeta" class="respaldo-meta"></div>
+        <div class="fila" style="margin-top: 2px;">
+          <button type="button" class="btn-gris" onclick="exportarJSON()">Exportar JSON</button>
+          <label class="label-btn">
+            Importar JSON
+            <input type="file" accept=".json" hidden onchange="importarJSON(event)" />
+          </label>
+        </div>
+        <div id="aviso" class="aviso"></div>
+      </div>
+
+      <div class="caja">
+        <input id="buscador" placeholder="Buscar por cliente, WhatsApp, plataforma o correo..." oninput="renderAsignaciones()" style="margin-bottom: 8px;" />
+        <div class="fila">
+          <button type="button" id="f-todos" class="btn-gris filtro-activo" onclick="setFiltro('todos')">Activos</button>
+          <button type="button" id="f-vence" class="btn-gris" onclick="setFiltro('vence')">Por vencer (≤3d)</button>
+          <button type="button" id="f-vencido" class="btn-gris" onclick="setFiltro('vencido')">Vencidos</button>
+          <button type="button" id="f-inactivos" class="btn-gris" onclick="setFiltro('inactivos')">No renovó / Arch.</button>
+        </div>
+      </div>
+
+      <div id="lista"></div>
+    </div>
+
+    <!-- VISTA HISTORIAL GLOBAL DE CLIENTES Y COMPRAS -->
+    <div id="vista-historial" class="oculto">
+      <div class="caja">
+        <h2>Historial completo de compras y clientes</h2>
+        <p class="meta" style="margin-top:0;">Registra todas las compras realizadas, incluso de clientes que ya no renovaron o no tienen suscripción activa.</p>
+        <input id="histBuscador" placeholder="Buscar por nombre o número de teléfono..." oninput="renderHistorialGlobal()" />
+        <div class="fila">
+          <select id="histOrden" onchange="renderHistorialGlobal()">
+            <option value="fecha_desc">Ordenar: Fecha (más nueva primero)</option>
+            <option value="fecha_asc">Ordenar: Fecha (más vieja primero)</option>
+            <option value="nombre_asc">Ordenar: Alfabético (A–Z)</option>
+            <option value="nombre_desc">Ordenar: Alfabético (Z–A)</option>
+            <option value="servicio_asc">Ordenar: Por servicio (A–Z)</option>
+          </select>
+          <select id="histEstado" onchange="renderHistorialGlobal()">
+            <option value="todos">Todos los estados</option>
+            <option value="activa">Solo activos</option>
+            <option value="inactiva">Solo no renovó / archivados</option>
+          </select>
+        </div>
+      </div>
+      <div id="listaHistorialGlobal"></div>
+    </div>
+
+    <!-- VISTA MIS CUENTAS -->
+    <div id="vista-cuentas" class="oculto">
+      <div class="caja">
+        <h2>Agregar cuenta de streaming al inventario</h2>
+        <div class="fila">
+          <select id="ctaPlataforma">
+            <option>Netflix</option>
+            <option>Disney+</option>
+            <option>HBO Max</option>
+            <option>Prime Video</option>
+            <option>Paramount+</option>
+            <option>Flujo TV</option>
+            <option>Crunchyroll</option>
+            <option>ViX</option>
+            <option>Spotify</option>
+            <option>YouTube</option>
+            <option>Canva</option>
+            <option>Apple TV</option>
+            <option>Universal+</option>
+          </select>
+          <input id="ctaPantallas" type="number" min="1" value="4" placeholder="Pantallas / cupos" />
+        </div>
+        <div class="fila">
+          <input id="ctaCorreo" placeholder="Correo de la cuenta" />
+          <input id="ctaClave" placeholder="Clave / referencia" />
+        </div>
+        <div class="fila">
+          <input id="ctaCosto" type="number" step="0.01" placeholder="Costo total cuenta ($)" />
+          <input id="ctaVence" type="date" />
+        </div>
+        <input id="ctaProveedor" placeholder="Proveedor o nota (opcional)" />
+        <button type="button" class="btn-verde" onclick="agregarCuenta()">Agregar cuenta</button>
+        <div id="avisoCta" class="aviso"></div>
+      </div>
+
+      <div id="listaCuentas"></div>
+    </div>
+
+    <!-- VISTA REPORTES -->
+    <div id="vista-reportes" class="oculto">
+      <div class="caja">
+        <h2>Cierre de caja por método de pago</h2>
+        <p class="meta" style="margin-top:0;">Suma de todos los cobros registrados (altas, renovaciones y abonos).</p>
+        <div id="reporteCaja"></div>
+      </div>
+      <div class="caja">
+        <h2>Proveedores y caídas</h2>
+        <p class="meta" style="margin-top:0;">Conteo de caídas/reemplazos registradas en el historial, servicios activos y margen neto estimado por proveedor.</p>
+        <div id="reporteProveedores"></div>
+      </div>
+      <div class="caja">
+        <h2>Rentabilidad por plataforma</h2>
+        <div id="reportePlataformas"></div>
+      </div>
+    </div>
+
+    <!-- VISTA CATALOGO WA -->
+    <div id="vista-catalogo" class="oculto">
+      <div class="caja">
+        <h2>Precios base de difusión (USD)</h2>
+        <div id="gridPrecios" class="precio-grid"></div>
+        <div class="fila">
+          <button type="button" class="btn-verde" onclick="copiarCatalogo()">Copiar lista WA</button>
+          <button type="button" class="btn-gris" onclick="guardarCatalogo()">Guardar precios</button>
+        </div>
+        <div id="avisoCat" class="aviso"></div>
+      </div>
+      <div class="caja">
+        <h2>Vista previa del mensaje</h2>
+        <textarea id="previewCatalogo" readonly style="min-height: 220px;"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal factura digital (imagen PNG) -->
+  <div id="modalFactura" class="modal-bg" onclick="cerrarModalFondo(event, 'modalFactura')">
+    <div class="modal">
+      <h2>Factura digital (PNG)</h2>
+      <input type="hidden" id="facClienteId" />
+      <img id="facPreviewImg" class="factura-preview" alt="Vista previa de factura digital" />
+      <div id="facEstado" class="aviso" style="margin-bottom:8px;"></div>
+      <div class="fila">
+        <button type="button" class="btn-verde" onclick="compartirFacturaWA()">Enviar por WhatsApp</button>
+        <button type="button" onclick="descargarFacturaPNG()">Descargar PNG</button>
+        <button type="button" class="btn-gris" onclick="cerrarModal('modalFactura')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal editar asignación -->
+  <div id="modalBg" class="modal-bg" onclick="cerrarModalFondo(event, 'modalBg')">
+    <div class="modal">
+      <h2>Editar cliente y servicios</h2>
+      <input type="hidden" id="editId" />
+      <input id="editNombre" placeholder="Cliente" />
+      <input id="editWhatsapp" type="tel" placeholder="WhatsApp" />
+      <div id="editServiciosLista" class="srv-box"></div>
+      <div class="srv-box">
+        <div class="meta" style="margin-top:0;"><strong>Agregar otro servicio a este cliente</strong></div>
+        <div class="fila" style="margin-bottom:8px;">
+          <select id="editPlataforma" onchange="onCambioPlataformaEdit()">
+            <option>Netflix</option>
+            <option>Disney+</option>
+            <option>HBO Max</option>
+            <option>Prime Video</option>
+            <option>Paramount+</option>
+            <option>Flujo TV</option>
+            <option>Crunchyroll</option>
+            <option>ViX</option>
+            <option>Spotify</option>
+            <option>YouTube</option>
+            <option>Canva</option>
+            <option>Apple TV</option>
+            <option>Universal+</option>
+          </select>
+          <select id="editTipo">
+            <option value="pantalla">Pantalla / Perfil</option>
+            <option value="cuenta">Cuenta completa</option>
+          </select>
+        </div>
+        <select id="editCuentaSelect" onchange="autocompletarDesdeCuenta('editCuentaSelect', 'editDetalle', 'editCosto')">
+          <option value="">-- Sin cuenta vinculada --</option>
+        </select>
+        <div class="fila" style="margin-bottom:8px;">
+          <input id="editDetalle" placeholder="Perfil / Correo" />
+          <input id="editPin" placeholder="PIN" />
+        </div>
+        <div class="fila" style="margin-bottom:8px;">
+          <input id="editCosto" type="number" step="0.01" placeholder="Costo ($)" />
+          <input id="editRebaja" type="number" step="0.1" min="0" max="100" placeholder="% Rebaja" oninput="onCambioRebajaModal()" />
+          <input id="editPrecio" type="number" step="0.01" placeholder="Precio venta ($)" oninput="precioEditadoModal = true" />
+        </div>
+        <div class="fila" style="margin-bottom:8px;">
+          <select id="editMetodo">
+            <option value="Pago Móvil">Pago Móvil</option>
+            <option value="USDT">USDT</option>
+            <option value="Transferencia">Transferencia</option>
+            <option value="Efectivo">Efectivo</option>
+            <option value="Otro">Otro</option>
+          </select>
+          <input id="editVence" type="date" />
+        </div>
+        <button type="button" class="btn-gris" onclick="agregarServicioEnModal()">+ Añadir servicio al cliente</button>
+      </div>
+      <textarea id="editNotas" placeholder="Notas"></textarea>
+      <input id="motivoCaida" placeholder="Motivo de caída / reemplazo (opcional al guardar)" />
+      <div class="fila">
+        <button type="button" onclick="guardarEdicion()">Guardar cambios</button>
+        <button type="button" class="btn-gris" onclick="cerrarModal('modalBg')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal renovación flexible -->
+  <div id="modalRenovar" class="modal-bg" onclick="cerrarModalFondo(event, 'modalRenovar')">
+    <div class="modal">
+      <h2>Renovar servicios del cliente</h2>
+      <input type="hidden" id="renId" />
+      <div id="renInfo" class="meta"></div>
+      <div class="fila">
+        <select id="renDiasPreset" onchange="aplicarPresetDias()">
+          <option value="15">15 días</option>
+          <option value="30" selected>30 días</option>
+          <option value="60">60 días</option>
+          <option value="custom">Personalizado</option>
+        </select>
+        <input id="renDias" type="number" min="1" value="30" placeholder="Días" />
+      </div>
+      <div class="fila">
+        <input id="renMonto" type="number" step="0.01" placeholder="Monto pagado hoy ($)" />
+        <select id="renMetodo">
+          <option value="Pago Móvil">Pago Móvil</option>
+          <option value="USDT">USDT</option>
+          <option value="Transferencia">Transferencia</option>
+          <option value="Efectivo">Efectivo</option>
+          <option value="Otro">Otro</option>
+        </select>
+      </div>
+      <div class="fila">
+        <button type="button" class="btn-verde" onclick="confirmarRenovacion()">Confirmar renovación</button>
+        <button type="button" class="btn-gris" onclick="cerrarModal('modalRenovar')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal registrar abono -->
+  <div id="modalAbono" class="modal-bg" onclick="cerrarModalFondo(event, 'modalAbono')">
+    <div class="modal">
+      <h2>Registrar abono / pago parcial</h2>
+      <input type="hidden" id="aboId" />
+      <div id="aboInfo" class="meta"></div>
+      <div class="fila">
+        <input id="aboMonto" type="number" step="0.01" min="0.01" placeholder="Monto abonado ($)" />
+        <select id="aboMetodo">
+          <option value="Pago Móvil">Pago Móvil</option>
+          <option value="USDT">USDT</option>
+          <option value="Transferencia">Transferencia</option>
+          <option value="Efectivo">Efectivo</option>
+          <option value="Otro">Otro</option>
+        </select>
+      </div>
+      <input id="aboNota" placeholder="Referencia o nota (opcional)" />
+      <div class="fila">
+        <button type="button" class="btn-verde" onclick="confirmarAbono()">Guardar abono</button>
+        <button type="button" class="btn-gris" onclick="cerrarModal('modalAbono')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal reemplazo masivo de cuenta madre -->
+  <div id="modalReemplazo" class="modal-bg" onclick="cerrarModalFondo(event, 'modalReemplazo')">
+    <div class="modal">
+      <h2>Reemplazo masivo de cuenta madre</h2>
+      <input type="hidden" id="repOrigenId" />
+      <div id="repInfo" class="meta"></div>
+      <select id="repDestinoId"></select>
+      <input id="repMotivo" placeholder="Motivo (ej. caída por bloqueo, cambio de proveedor)" value="Caída de cuenta madre" />
+      <div class="fila">
+        <button type="button" class="btn-ambar" onclick="confirmarReemplazoMasivo()">Mover clientes ahora</button>
+        <button type="button" class="btn-gris" onclick="cerrarModal('modalReemplazo')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal editar cuenta madre -->
+  <div id="modalCuenta" class="modal-bg" onclick="cerrarModalFondo(event, 'modalCuenta')">
+    <div class="modal">
+      <h2>Editar cuenta madre</h2>
+      <input type="hidden" id="editCtaId" />
+      <div class="fila">
+        <select id="editCtaPlataforma">
+          <option>Netflix</option>
+          <option>Disney+</option>
+          <option>HBO Max</option>
+          <option>Prime Video</option>
+          <option>Paramount+</option>
+          <option>Flujo TV</option>
+          <option>Crunchyroll</option>
+          <option>ViX</option>
+          <option>Spotify</option>
+          <option>YouTube</option>
+          <option>Canva</option>
+          <option>Apple TV</option>
+          <option>Universal+</option>
+        </select>
+        <input id="editCtaPantallas" type="number" min="1" placeholder="Pantallas" />
+      </div>
+      <div class="fila">
+        <input id="editCtaCorreo" placeholder="Correo" />
+        <input id="editCtaClave" placeholder="Clave / referencia" />
+      </div>
+      <div class="fila">
+        <input id="editCtaCosto" type="number" step="0.01" placeholder="Costo total ($)" />
+        <input id="editCtaVence" type="date" />
+      </div>
+      <input id="editCtaProveedor" placeholder="Proveedor / nota" />
+      <div class="fila">
+        <button type="button" class="btn-verde" onclick="guardarEdicionCuenta()">Guardar cuenta</button>
+        <button type="button" class="btn-gris" onclick="cerrarModal('modalCuenta')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PLATAFORMAS = [
+      "Netflix", "Disney+", "HBO Max", "Prime Video", "Paramount+",
+      "Flujo TV", "Crunchyroll", "ViX", "Spotify", "YouTube",
+      "Canva", "Apple TV", "Universal+"
+    ];
+    const TABS = ["asignaciones", "historial", "cuentas", "reportes", "catalogo"];
+    const TAB_TITULOS = {
+      asignaciones: "Asignaciones",
+      historial: "Historial",
+      cuentas: "Mis Cuentas",
+      reportes: "Reportes",
+      catalogo: "Catálogo WA"
+    };
+    const KEY_CLIENTES = "mi_streaming_v1";
+    const KEY_CUENTAS = "mi_streaming_cuentas_v1";
+    const KEY_BACKUP = "mi_streaming_ultimo_backup_v1";
+    const KEY_TASA = "mi_streaming_tasa_bs_v1";
+    const KEY_CATALOGO = "mi_streaming_catalogo_v1";
+
+    let almacenamientoBloqueado = false;
+    let filtroActual = "todos";
+    let clientes = [];
+    let cuentas = [];
+    let carritoNuevo = [];
+    let serviciosModalTemp = [];
+    let ultimoBackupISO = "";
+    let tasaBs = 0;
+    let catalogoPrecios = {};
+    let precioEditadoNuevo = false;
+    let precioEditadoModal = false;
+    let modoPrivacidad = false;
+    const clavesVisibles = {};
+    let ultimoCanvasFactura = null;
+
+    function abrirMenu() {
+      document.getElementById("navDrawer").classList.add("abierto");
+      document.getElementById("navBackdrop").classList.add("abierto");
+      document.getElementById("btnMenu").setAttribute("aria-expanded", "true");
+    }
+
+    function cerrarMenu() {
+      document.getElementById("navDrawer").classList.remove("abierto");
+      document.getElementById("navBackdrop").classList.remove("abierto");
+      document.getElementById("btnMenu").setAttribute("aria-expanded", "false");
+    }
+
+    function toggleMenu() {
+      const abierto = document.getElementById("navDrawer").classList.contains("abierto");
+      if (abierto) cerrarMenu(); else abrirMenu();
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") cerrarMenu();
+    });
+
+    function avisar(texto, destino = "asignaciones") {
+      const map = { asignaciones: "aviso", cuentas: "avisoCta", catalogo: "avisoCat" };
+      const el = document.getElementById(map[destino] || "aviso");
+      if (!el) return;
+      el.textContent = texto;
+      setTimeout(() => { if (el.textContent === texto) el.textContent = ""; }, 3200);
+    }
+
+    function enmascarar(txt) {
+      if (!modoPrivacidad) return escapar(txt);
+      const s = String(txt || "");
+      if (!s) return "";
+      if (s.includes("@")) {
+        const [u, d] = s.split("@");
+        return escapar((u.slice(0, 2) || "*") + "•••@" + (d || "•••"));
+      }
+      if (s.length <= 4) return "••••";
+      return escapar(s.slice(0, 2) + "••••" + s.slice(-2));
+    }
+
+    function togglePrivacidad() {
+      modoPrivacidad = !modoPrivacidad;
+      const btn = document.getElementById("btnPrivacidad");
+      btn.textContent = `Captura: ${modoPrivacidad ? "ON" : "OFF"}`;
+      btn.className = modoPrivacidad ? "btn-ambar btn-sm" : "btn-gris btn-sm";
+      renderAsignaciones();
+      renderCuentas();
+      renderHistorialGlobal();
+    }
+
+    function normalizarServicio(s, fallback = {}) {
+      return {
+        id: s.id || ("srv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
+        plataforma: s.plataforma || fallback.plataforma || "Netflix",
+        tipo: s.tipo || fallback.tipo || "pantalla",
+        cuentaId: s.cuentaId || fallback.cuentaId || "",
+        detalle: s.detalle ?? fallback.detalle ?? "",
+        pin: s.pin ?? fallback.pin ?? "",
+        costo: Number(s.costo ?? fallback.costo ?? 0),
+        rebaja: Math.min(100, Math.max(0, Number(s.rebaja ?? fallback.rebaja ?? 0))),
+        precio: Number(s.precio ?? fallback.precio ?? 0),
+        metodo: s.metodo || fallback.metodo || "Pago Móvil",
+        vence: s.vence || fallback.vence || new Date().toISOString().slice(0, 10)
+      };
+    }
+
+    function normalizarCuenta(c) {
+      return {
+        id: c.id || ("cta_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)),
+        plataforma: c.plataforma || "Netflix",
+        correo: c.correo || "",
+        clave: c.clave || "",
+        pantallas: Math.max(1, Number(c.pantallas || 1)),
+        costo: Number(c.costo || 0),
+        vence: c.vence || "",
+        proveedor: c.proveedor || ""
+      };
+    }
+
+    function normalizarRegistro(r) {
+      const venceBase = r.vence || new Date().toISOString().slice(0, 10);
+      const servicios = Array.isArray(r.servicios) && r.servicios.length
+        ? r.servicios.map(s => normalizarServicio(s, { ...r, vence: venceBase }))
+        : [normalizarServicio({
+            plataforma: r.plataforma || "Netflix",
+            tipo: r.tipo || "pantalla",
+            cuentaId: r.cuentaId || "",
+            detalle: r.detalle || "",
+            pin: r.pin || "",
+            costo: r.costo || 0,
+            rebaja: r.rebaja || 0,
+            precio: r.precio || 0,
+            metodo: r.metodo || "Pago Móvil",
+            vence: venceBase
+          })];
+
+      const estadoVal = r.estado === "archivada" ? "archivada" : r.estado === "norenovo" ? "norenovo" : "activa";
+      return {
+        id: r.id || Date.now() + Math.random(),
+        estado: estadoVal,
+        nombre: r.nombre || "Sin nombre",
+        whatsapp: r.whatsapp || "",
+        saldoPendiente: Math.max(0, Number(r.saldoPendiente || 0)),
+        servicios,
+        notas: r.notas || "",
+        historial: Array.isArray(r.historial) ? r.historial : []
+      };
+    }
+
+    function cargarInicial() {
+      try {
+        const rawC = localStorage.getItem(KEY_CLIENTES);
+        const rawK = localStorage.getItem(KEY_CUENTAS);
+        ultimoBackupISO = localStorage.getItem(KEY_BACKUP) || "";
+        tasaBs = Math.max(0, Number(localStorage.getItem(KEY_TASA) || 0));
+        const rawCat = localStorage.getItem(KEY_CATALOGO);
+        const parsedC = rawC ? JSON.parse(rawC) : [];
+        const parsedK = rawK ? JSON.parse(rawK) : [];
+        clientes = Array.isArray(parsedC) ? parsedC.map(normalizarRegistro) : [];
+        cuentas = Array.isArray(parsedK) ? parsedK.map(normalizarCuenta) : [];
+        catalogoPrecios = rawCat ? JSON.parse(rawCat) : {};
+      } catch {
+        almacenamientoBloqueado = true;
+        clientes = [];
+        cuentas = [];
+        catalogoPrecios = {};
+        avisar("Aviso: sin acceso a localStorage, usando memoria temporal.");
+      }
+      PLATAFORMAS.forEach(p => {
+        if (catalogoPrecios[p] === undefined) catalogoPrecios[p] = 0;
+      });
+      document.getElementById("tasaBs").value = tasaBs > 0 ? tasaBs : "";
+    }
+
+    function guardarTodo() {
+      try {
+        localStorage.setItem(KEY_CLIENTES, JSON.stringify(clientes));
+        localStorage.setItem(KEY_CUENTAS, JSON.stringify(cuentas));
+        if (ultimoBackupISO) localStorage.setItem(KEY_BACKUP, ultimoBackupISO);
+        localStorage.setItem(KEY_TASA, String(tasaBs || 0));
+        localStorage.setItem(KEY_CATALOGO, JSON.stringify(catalogoPrecios));
+      } catch {
+        almacenamientoBloqueado = true;
+        avisar("Aviso: guardado en memoria; abre en Chrome para persistir.");
+      }
+    }
+
+    function aplicarPrecioCatalogo(platId, rebajaId, precioId, forzar = false, flagNombre = "nuevo") {
+      const plat = document.getElementById(platId).value;
+      const rebaja = Math.min(100, Math.max(0, Number(document.getElementById(rebajaId).value || 0)));
+      const el = document.getElementById(precioId);
+      const editado = flagNombre === "modal" ? precioEditadoModal : precioEditadoNuevo;
+      if (!forzar && editado) return;
+      const precioLista = Number(catalogoPrecios[plat] ?? 0);
+      const finalVal = precioLista * (1 - rebaja / 100);
+      el.value = finalVal > 0 ? finalVal.toFixed(2) : "";
+    }
+
+    function onCambioPlataformaNuevo() {
+      precioEditadoNuevo = false;
+      refrescarSelectorCuentas("cuentaSelect", "plataforma", "detalle");
+      aplicarPrecioCatalogo("plataforma", "rebaja", "precio", true, "nuevo");
+      verificarDuplicado();
+    }
+
+    function onCambioRebajaNuevo() {
+      precioEditadoNuevo = false;
+      aplicarPrecioCatalogo("plataforma", "rebaja", "precio", true, "nuevo");
+    }
+
+    function onCambioPlataformaEdit() {
+      precioEditadoModal = false;
+      refrescarSelectorCuentas("editCuentaSelect", "editPlataforma", "editDetalle");
+      aplicarPrecioCatalogo("editPlataforma", "editRebaja", "editPrecio", true, "modal");
+    }
+
+    function onCambioRebajaModal() {
+      precioEditadoModal = false;
+      aplicarPrecioCatalogo("editPlataforma", "editRebaja", "editPrecio", true, "modal");
+    }
+
+    function guardarTasa() {
+      tasaBs = Math.max(0, Number(document.getElementById("tasaBs").value || 0));
+      guardarTodo();
+      renderStats();
+      if (!document.getElementById("vista-catalogo").classList.contains("oculto")) actualizarVistaCatalogo();
+    }
+
+    function limpiarTasa() {
+      tasaBs = 0;
+      document.getElementById("tasaBs").value = "";
+      guardarTodo();
+      renderStats();
+      if (!document.getElementById("vista-catalogo").classList.contains("oculto")) actualizarVistaCatalogo();
+    }
+
+    function fmtBs(usd) {
+      if (!tasaBs || tasaBs <= 0) return "";
+      const bs = Number(usd || 0) * tasaBs;
+      return ` · Bs ${bs.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function renderRespaldoMeta() {
+      const el = document.getElementById("respaldoMeta");
+      if (!ultimoBackupISO) {
+        el.textContent = "Respaldo JSON: aún no has exportado ninguna copia.";
+        el.className = "respaldo-meta alerta";
+        return;
+      }
+      const dias = Math.max(0, Math.floor((Date.now() - new Date(ultimoBackupISO).getTime()) / 86400000));
+      el.textContent = `Último JSON exportado: ${ultimoBackupISO.slice(0, 10)} (hace ${dias} día${dias === 1 ? "" : "s"}).`;
+      el.className = dias >= 7 ? "respaldo-meta alerta" : "respaldo-meta";
+    }
+
+    function cambiarTab(tab) {
+      if (!TABS.includes(tab)) tab = "asignaciones";
+      TABS.forEach(t => {
+        const vista = document.getElementById("vista-" + t);
+        const btn = document.getElementById("tab-" + t);
+        if (vista) vista.classList.toggle("oculto", t !== tab);
+        if (btn) btn.classList.toggle("activa", t === tab);
+      });
+      document.getElementById("seccionActualLabel").textContent = TAB_TITULOS[tab] || "Asignaciones";
+      cerrarMenu();
+      if (tab === "asignaciones") {
+        refrescarSelectorCuentas("cuentaSelect", "plataforma", "detalle");
+        renderAsignaciones();
+      } else if (tab === "historial") renderHistorialGlobal();
+      else if (tab === "cuentas") renderCuentas();
+      else if (tab === "reportes") renderReportes();
+      else if (tab === "catalogo") { renderGridPrecios(); actualizarVistaCatalogo(); }
+    }
+
+    function serviciosActivosDeCuenta(cuentaId, excluirClienteId = null) {
+      const items = [];
+      clientes.forEach(c => {
+        if (c.estado !== "activa" || c.id === excluirClienteId) return;
+        (c.servicios || []).forEach(s => {
+          if (s.cuentaId === cuentaId) items.push({ cliente: c, servicio: s });
+        });
+      });
+      return items;
+    }
+
+    function cuposOcupados(cuentaId, excluirClienteId = null) {
+      return serviciosActivosDeCuenta(cuentaId, excluirClienteId)
+        .reduce((sum, x) => sum + (x.servicio.tipo === "cuenta" ? 999 : 1), 0);
+    }
+
+    function refrescarSelectorCuentas(selectId, platId, detalleId, seleccionado = "") {
+      const plat = document.getElementById(platId).value;
+      const sel = document.getElementById(selectId);
+      const excluirId = selectId === "editCuentaSelect" ? Number(document.getElementById("editId").value) : null;
+      const candidatas = cuentas.filter(k => k.plataforma === plat);
+      const opts = [`<option value="">-- Sin cuenta vinculada (manual) --</option>`];
+      candidatas.forEach(k => {
+        const usados = cuposOcupados(k.id, excluirId);
+        const libres = Math.max(0, k.pantallas - Math.min(usados, k.pantallas));
+        const etiqueta = `${k.correo} (${libres}/${k.pantallas} libres${k.vence ? " · vence " + k.vence : ""})`;
+        const isSel = seleccionado && seleccionado === k.id ? "selected" : "";
+        opts.push(`<option value="${escapar(k.id)}" ${isSel}>${escapar(etiqueta)}</option>`);
+      });
+      sel.innerHTML = opts.join("");
+      if (seleccionado && !candidatas.some(k => k.id === seleccionado)) sel.value = "";
+    }
+
+    function autocompletarDesdeCuenta(selectId, detalleId, costoId) {
+      const id = document.getElementById(selectId).value;
+      const k = cuentas.find(x => x.id === id);
+      if (!k) return;
+      const det = document.getElementById(detalleId);
+      if (!det.value.trim()) det.value = `${k.correo} · Perfil`;
+      const costoEl = document.getElementById(costoId);
+      if (!costoEl.value) costoEl.value = (k.costo / k.pantallas).toFixed(2);
+      verificarDuplicado();
+    }
+
+    function verificarDuplicado() {
+      const plat = document.getElementById("plataforma").value;
+      const det = document.getElementById("detalle").value.trim().toLowerCase();
+      const el = document.getElementById("avisoDup");
+      if (!det) { el.textContent = ""; return; }
+      for (const c of clientes) {
+        if (c.estado !== "activa") continue;
+        const dup = (c.servicios || []).find(s => s.plataforma === plat && (s.detalle || "").trim().toLowerCase() === det);
+        if (dup) {
+          el.textContent = `Aviso: ya hay un servicio activo de ${plat} con ese perfil/correo (${c.nombre}, vence ${dup.vence}).`;
+          return;
+        }
+      }
+      el.textContent = "";
+    }
+
+    function leerFormularioServicio(prefijo) {
+      const platId = prefijo === "edit" ? "editPlataforma" : "plataforma";
+      const tipoId = prefijo === "edit" ? "editTipo" : "tipo";
+      const ctaId = prefijo === "edit" ? "editCuentaSelect" : "cuentaSelect";
+      const detId = prefijo === "edit" ? "editDetalle" : "detalle";
+      const pinId = prefijo === "edit" ? "editPin" : "pin";
+      const costId = prefijo === "edit" ? "editCosto" : "costo";
+      const rebId = prefijo === "edit" ? "editRebaja" : "rebaja";
+      const precId = prefijo === "edit" ? "editPrecio" : "precio";
+      const metId = prefijo === "edit" ? "editMetodo" : "metodo";
+      const venId = prefijo === "edit" ? "editVence" : "vence";
+
+      const plataforma = document.getElementById(platId).value;
+      const rebaja = Math.min(100, Math.max(0, Number(document.getElementById(rebId).value || 0)));
+      const precioRaw = document.getElementById(precId).value;
+      const baseLista = Number(catalogoPrecios[plataforma] || 0);
+      const precio = precioRaw !== "" ? Number(precioRaw) : Number((baseLista * (1 - rebaja / 100)).toFixed(2));
+      return {
+        id: "srv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        plataforma,
+        tipo: document.getElementById(tipoId).value,
+        cuentaId: document.getElementById(ctaId).value,
+        detalle: document.getElementById(detId).value.trim(),
+        pin: document.getElementById(pinId).value.trim(),
+        costo: Number(document.getElementById(costId).value || 0),
+        rebaja,
+        precio: Number(precio || 0),
+        metodo: document.getElementById(metId).value,
+        vence: document.getElementById(venId).value
+      };
+    }
+
+    function limpiarFormularioServicio(prefijo) {
+      const ids = prefijo === "edit"
+        ? ["editDetalle", "editPin", "editCosto", "editRebaja", "editPrecio"]
+        : ["detalle", "pin", "costo", "rebaja", "precio"];
+      ids.forEach(id => { document.getElementById(id).value = ""; });
+      if (prefijo === "edit") {
+        precioEditadoModal = false;
+        aplicarPrecioCatalogo("editPlataforma", "editRebaja", "editPrecio", true, "modal");
+      } else {
+        precioEditadoNuevo = false;
+        aplicarPrecioCatalogo("plataforma", "rebaja", "precio", true, "nuevo");
+      }
+    }
+
+    function agregarServicioAlCarrito() {
+      const srv = leerFormularioServicio("nuevo");
+      if (!srv.vence) { avisar("Elige la fecha de vencimiento del servicio."); return; }
+      carritoNuevo.push(srv);
+      limpiarFormularioServicio("nuevo");
+      renderCarritoNuevo();
+      avisar(`Agregado ${srv.plataforma} al cliente.`);
+    }
+
+    function quitarServicioCarrito(idx) {
+      carritoNuevo.splice(idx, 1);
+      renderCarritoNuevo();
+    }
+
+    function renderCarritoNuevo() {
+      const el = document.getElementById("carritoServicios");
+      if (!carritoNuevo.length) { el.innerHTML = ""; return; }
+      const total = carritoNuevo.reduce((s, x) => s + Number(x.precio || 0), 0);
+      el.innerHTML = `
+        <div class="meta" style="margin-top:8px;"><strong>Servicios en este cliente (${carritoNuevo.length}) · Total <span class="mono">$${total.toFixed(2)}</span>${fmtBs(total)}</strong></div>
+        ${carritoNuevo.map((s, i) => `
+          <div class="srv-row">
+            <div><strong>${escapar(s.plataforma)}</strong> (${s.tipo})${s.rebaja > 0 ? ` · -${s.rebaja}%` : ""} · ${escapar(s.detalle || "sin perfil")} · vence ${escapar(s.vence)} · <strong class="mono">$${Number(s.precio || 0).toFixed(2)}</strong></div>
+            <button type="button" class="btn-rojo btn-sm" onclick="quitarServicioCarrito(${i})">Quitar</button>
+          </div>
+        `).join("")}
+      `;
+    }
+
+    function guardarAsignacionCliente() {
+      try {
+        const nombre = document.getElementById("nombre").value.trim();
+        const whatsapp = document.getElementById("whatsapp").value.trim();
+        const notas = document.getElementById("notas").value.trim();
+        if (!nombre) { avisar("Completa el nombre del cliente."); return; }
+
+        const servicios = [...carritoNuevo];
+        const actual = leerFormularioServicio("nuevo");
+        const tieneDatosActuales = actual.detalle || actual.pin || actual.vence || document.getElementById("precio").value;
+        if (tieneDatosActuales) {
+          if (!actual.vence) { avisar("Completa la fecha de vencimiento del servicio."); return; }
+          servicios.push(actual);
+        }
+        if (!servicios.length) { avisar("Agrega al menos un servicio con fecha de vencimiento."); return; }
+
+        const hoyISO = new Date().toISOString().slice(0, 10);
+        const totalVenta = servicios.reduce((s, x) => s + Number(x.precio || 0), 0);
+        const abonoRaw = document.getElementById("abonoInicial").value;
+        const montoPagado = abonoRaw !== "" ? Math.min(totalVenta, Math.max(0, Number(abonoRaw))) : totalVenta;
+        const saldoPendiente = Math.max(0, Number((totalVenta - montoPagado).toFixed(2)));
+
+        const nuevoCliente = {
+          id: Date.now(),
+          estado: "activa",
+          nombre,
+          whatsapp,
+          saldoPendiente,
+          servicios,
+          notas,
+          historial: [{
+            fecha: hoyISO,
+            tipo: saldoPendiente > 0 ? "alta (abono)" : "alta",
+            monto: montoPagado,
+            metodo: servicios[0].metodo || "Pago Móvil",
+            servicio: servicios.map(s => s.plataforma).join(", "),
+            detalle: servicios.map(s => `${s.plataforma}${s.rebaja > 0 ? ` (-${s.rebaja}%)` : ""} (${s.vence})`).join(", ") +
+              (saldoPendiente > 0 ? ` · Saldo pendiente: $${saldoPendiente.toFixed(2)}` : "")
+          }]
+        };
+        clientes.unshift(nuevoCliente);
+
+        guardarTodo();
+        carritoNuevo = [];
+        ["nombre", "whatsapp", "notas", "abonoInicial"].forEach(id => { document.getElementById(id).value = ""; });
+        document.getElementById("avisoDup").textContent = "";
+        limpiarFormularioServicio("nuevo");
+        renderCarritoNuevo();
+        refrescarSelectorCuentas("cuentaSelect", "plataforma", "detalle");
+        if (!almacenamientoBloqueado) avisar(`Cliente guardado con ${servicios.length} servicio(s).`);
+        renderAsignaciones();
+        abrirFactura(nuevoCliente.id);
+      } catch (err) { avisar("Error al guardar: " + err.message); }
+    }
+
+    /* Factura digital en imagen PNG */
+    function dibujarFacturaCanvas(c) {
+      const servicios = c.servicios || [];
+      const total = totalCliente(c, "precio");
+      const saldo = Number(c.saldoPendiente || 0);
+      const pagado = Math.max(0, total - saldo);
+      const fecha = c.historial?.[0]?.fecha || new Date().toISOString().slice(0, 10);
+      const metodo = c.historial?.[0]?.metodo || servicios[0]?.metodo || "Pago Móvil";
+      const folio = "SI-" + String(c.id).slice(-6);
+
+      const width = 900;
+      const rowH = 74;
+      const height = 430 + Math.max(1, servicios.length) * rowH + (c.notas ? 54 : 0);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+
+      const grad = ctx.createLinearGradient(0, 0, width, height);
+      grad.addColorStop(0, "#0b162c");
+      grad.addColorStop(1, "#070d19");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(24, 24, width - 48, height - 48);
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.roundRect(56, 56, 68, 68, 16);
+      ctx.fill();
+      ctx.fillStyle = "#04111f";
+      ctx.font = "800 32px Inter, sans-serif";
+      ctx.fillText("SI", 73, 102);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 34px Inter, sans-serif";
+      ctx.fillText("STREAMING IDEAL", 142, 92);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 20px Inter, sans-serif";
+      ctx.fillText("Tu palacio tecnológico · Carúpano", 142, 122);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#fde047";
+      ctx.font = "700 20px JetBrains Mono, monospace";
+      ctx.fillText("FACTURA DIGITAL", width - 56, 86);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "600 18px JetBrains Mono, monospace";
+      ctx.fillText(`Folio: ${folio}`, width - 56, 116);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "rgba(15, 25, 45, 0.9)";
+      ctx.beginPath();
+      ctx.roundRect(56, 152, width - 112, 106, 14);
+      ctx.fill();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 16px Inter, sans-serif";
+      ctx.fillText("CLIENTE", 80, 186);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 24px Inter, sans-serif";
+      ctx.fillText(String(c.nombre || "Cliente").slice(0, 34), 80, 222);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 16px Inter, sans-serif";
+      ctx.fillText(`FECHA: ${fecha}`, width - 80, 186);
+      ctx.fillStyle = "#7dd3fc";
+      ctx.font = "600 18px Inter, sans-serif";
+      ctx.fillText(`Método: ${metodo}`, width - 80, 222);
+      ctx.textAlign = "left";
+
+      let y = 296;
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 18px Inter, sans-serif";
+      ctx.fillText("DETALLE DE SERVICIOS", 56, y);
+      y += 18;
+
+      servicios.forEach((s) => {
+        y += 10;
+        ctx.fillStyle = "rgba(7, 14, 28, 0.85)";
+        ctx.beginPath();
+        ctx.roundRect(56, y, width - 112, rowH - 12, 12);
+        ctx.fill();
+
+        const reb = s.rebaja > 0 ? ` (-${s.rebaja}%)` : "";
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 20px Inter, sans-serif";
+        ctx.fillText(`${s.plataforma} · ${s.tipo}${reb}`, 76, y + 29);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "500 16px Inter, sans-serif";
+        ctx.fillText(`${s.detalle || "Perfil asignado"} · Vence: ${s.vence}`, 76, y + 52);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#fde047";
+        ctx.font = "700 22px JetBrains Mono, monospace";
+        ctx.fillText(`$${Number(s.precio || 0).toFixed(2)}`, width - 76, y + 40);
+        ctx.textAlign = "left";
+        y += rowH - 2;
+      });
+
+      y += 24;
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 26px Inter, sans-serif";
+      ctx.fillText("TOTAL", 56, y);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "800 28px JetBrains Mono, monospace";
+      const totalTxt = `$${total.toFixed(2)}` + (tasaBs > 0 ? ` · Bs ${(total * tasaBs).toFixed(2)}` : "");
+      ctx.fillText(totalTxt, width - 56, y);
+      ctx.textAlign = "left";
+
+      y += 38;
+      ctx.fillStyle = saldo > 0 ? "#facc15" : "#22c55e";
+      ctx.font = "700 20px Inter, sans-serif";
+      ctx.fillText(
+        saldo > 0 ? `Pagado: $${pagado.toFixed(2)} · Saldo pendiente: $${saldo.toFixed(2)}` : `Estado: PAGADO COMPLETO ($${pagado.toFixed(2)})`,
+        56,
+        y
+      );
+
+      if (c.notas) {
+        y += 38;
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "500 17px Inter, sans-serif";
+        ctx.fillText(`Nota: ${String(c.notas).slice(0, 72)}`, 56, y);
+      }
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "500 16px Inter, sans-serif";
+      ctx.fillText("Gracias por tu compra · Conserva tus accesos sin modificar datos.", 56, height - 48);
+
+      return canvas;
+    }
+
+    function abrirFactura(clienteId) {
+      const c = clientes.find(x => x.id === clienteId);
+      if (!c) return;
+      const canvas = dibujarFacturaCanvas(c);
+      ultimoCanvasFactura = canvas;
+      document.getElementById("facClienteId").value = c.id;
+      document.getElementById("facPreviewImg").src = canvas.toDataURL("image/png");
+      document.getElementById("facEstado").textContent = "";
+      document.getElementById("modalFactura").classList.add("abierto");
+    }
+
+    function descargarFacturaPNG() {
+      const id = Number(document.getElementById("facClienteId").value);
+      const c = clientes.find(x => x.id === id);
+      const canvas = ultimoCanvasFactura || (c ? dibujarFacturaCanvas(c) : null);
+      if (!canvas) return;
+      const a = document.createElement("a");
+      const slug = String(c?.nombre || "cliente").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      a.download = `factura-${slug}-${new Date().toISOString().slice(0, 10)}.png`;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+      document.getElementById("facEstado").textContent = "Factura PNG descargada.";
+    }
+
+    function compartirFacturaWA() {
+      const id = Number(document.getElementById("facClienteId").value);
+      const c = clientes.find(x => x.id === id);
+      const canvas = ultimoCanvasFactura || (c ? dibujarFacturaCanvas(c) : null);
+      if (!c || !canvas) return;
+
+      canvas.toBlob(async (blob) => {
+        if (!blob) { descargarFacturaPNG(); return; }
+        const file = new File([blob], `factura-${c.id}.png`, { type: "image/png" });
+        const total = totalCliente(c, "precio");
+        const texto = `Factura digital Streaming Ideal — ${c.nombre} · Total $${total.toFixed(2)}${fmtBs(total)}`;
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: "Factura Streaming Ideal", text: texto });
+            document.getElementById("facEstado").textContent = "Factura enviada al menú de compartir.";
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+          }
+        }
+        descargarFacturaPNG();
+        const phone = normalizarTelefono(c.whatsapp);
+        const url = phone
+          ? `https://wa.me/${phone}?text=${encodeURIComponent(texto + " (adjunta la imagen descargada).")}`
+          : `https://wa.me/?text=${encodeURIComponent(texto + " (adjunta la imagen descargada).")}`;
+        window.open(url, "_blank", "noopener,noreferrer");
+        document.getElementById("facEstado").textContent = "PNG descargado; se abrió WhatsApp para adjuntarlo.";
+      }, "image/png");
+    }
+
+    function agregarCuenta() {
+      const plataforma = document.getElementById("ctaPlataforma").value;
+      const pantallas = Math.max(1, Number(document.getElementById("ctaPantallas").value || 1));
+      const correo = document.getElementById("ctaCorreo").value.trim();
+      const clave = document.getElementById("ctaClave").value.trim();
+      const costo = Number(document.getElementById("ctaCosto").value || 0);
+      const vence = document.getElementById("ctaVence").value;
+      const proveedor = document.getElementById("ctaProveedor").value.trim();
+      if (!correo) { avisar("Ingresa el correo de la cuenta.", "cuentas"); return; }
+      cuentas.unshift({ id: "cta_" + Date.now(), plataforma, correo, clave, pantallas, costo, vence, proveedor });
+      guardarTodo();
+      ["ctaCorreo", "ctaClave", "ctaCosto", "ctaProveedor"].forEach(id => { document.getElementById(id).value = ""; });
+      avisar("Cuenta agregada al inventario.", "cuentas");
+      renderCuentas();
+      renderStats();
+    }
+
+    function abrirEditarCuenta(id) {
+      const k = cuentas.find(x => x.id === id);
+      if (!k) return;
+      document.getElementById("editCtaId").value = k.id;
+      document.getElementById("editCtaPlataforma").value = k.plataforma;
+      document.getElementById("editCtaPantallas").value = k.pantallas;
+      document.getElementById("editCtaCorreo").value = k.correo;
+      document.getElementById("editCtaClave").value = k.clave || "";
+      document.getElementById("editCtaCosto").value = k.costo || 0;
+      document.getElementById("editCtaVence").value = k.vence || "";
+      document.getElementById("editCtaProveedor").value = k.proveedor || "";
+      document.getElementById("modalCuenta").classList.add("abierto");
+    }
+
+    function guardarEdicionCuenta() {
+      const id = document.getElementById("editCtaId").value;
+      const k = cuentas.find(x => x.id === id);
+      if (!k) return;
+      k.plataforma = document.getElementById("editCtaPlataforma").value;
+      k.pantallas = Math.max(1, Number(document.getElementById("editCtaPantallas").value || 1));
+      k.correo = document.getElementById("editCtaCorreo").value.trim() || k.correo;
+      k.clave = document.getElementById("editCtaClave").value.trim();
+      k.costo = Number(document.getElementById("editCtaCosto").value || 0);
+      k.vence = document.getElementById("editCtaVence").value;
+      k.proveedor = document.getElementById("editCtaProveedor").value.trim();
+      guardarTodo();
+      cerrarModal("modalCuenta");
+      avisar("Cuenta actualizada.", "cuentas");
+      renderCuentas();
+      renderAsignaciones();
+    }
+
+    function abrirReemplazoMasivo(origenId) {
+      const orig = cuentas.find(x => x.id === origenId);
+      if (!orig) return;
+      const afectados = serviciosActivosDeCuenta(origenId);
+      if (!afectados.length) { avisar("Esta cuenta no tiene clientes activos vinculados.", "cuentas"); return; }
+      const destinos = cuentas.filter(x => x.id !== origenId && x.plataforma === orig.plataforma);
+      if (!destinos.length) { avisar(`Agrega primero otra cuenta de ${orig.plataforma} para poder moverlos.`, "cuentas"); return; }
+      document.getElementById("repOrigenId").value = origenId;
+      document.getElementById("repInfo").textContent = `Mover ${afectados.length} servicio(s) activo(s) de ${orig.correo} (${orig.plataforma}) a:`;
+      document.getElementById("repDestinoId").innerHTML = destinos.map(d => {
+        const libres = Math.max(0, d.pantallas - Math.min(cuposOcupados(d.id), d.pantallas));
+        return `<option value="${escapar(d.id)}">${escapar(d.correo)} (${libres}/${d.pantallas} libres)</option>`;
+      }).join("");
+      document.getElementById("modalReemplazo").classList.add("abierto");
+    }
+
+    function confirmarReemplazoMasivo() {
+      const origId = document.getElementById("repOrigenId").value;
+      const destId = document.getElementById("repDestinoId").value;
+      const motivo = document.getElementById("repMotivo").value.trim() || "Reemplazo masivo de cuenta madre";
+      const orig = cuentas.find(x => x.id === origId);
+      const dest = cuentas.find(x => x.id === destId);
+      if (!orig || !dest) return;
+      const hoyISO = new Date().toISOString().slice(0, 10);
+      let movidos = 0;
+
+      clientes.forEach(c => {
+        if (c.estado !== "activa") return;
+        let toco = false;
+        (c.servicios || []).forEach(s => {
+          if (s.cuentaId === origId) {
+            s.cuentaId = destId;
+            if (s.detalle && orig.correo && s.detalle.includes(orig.correo)) {
+              s.detalle = s.detalle.replace(orig.correo, dest.correo);
+            }
+            movidos++;
+            toco = true;
+          }
+        });
+        if (toco) {
+          c.historial.unshift({
+            fecha: hoyISO,
+            tipo: "caída / reemplazo",
+            monto: 0,
+            metodo: "-",
+            servicio: orig.plataforma,
+            detalle: `${motivo}: ${orig.correo} → ${dest.correo}`
+          });
+        }
+      });
+
+      guardarTodo();
+      cerrarModal("modalReemplazo");
+      avisar(`Movidos ${movidos} servicio(s) a ${dest.correo}.`, "cuentas");
+      renderCuentas();
+      renderAsignaciones();
+    }
+
+    function toggleClave(id) { clavesVisibles[id] = !clavesVisibles[id]; renderCuentas(); }
+
+    function asignarRapidoDesdeCuenta(cuentaId) {
+      const k = cuentas.find(x => x.id === cuentaId);
+      if (!k) return;
+      cambiarTab("asignaciones");
+      document.getElementById("plataforma").value = k.plataforma;
+      precioEditadoNuevo = false;
+      aplicarPrecioCatalogo("plataforma", "rebaja", "precio", true, "nuevo");
+      refrescarSelectorCuentas("cuentaSelect", "plataforma", "detalle", k.id);
+      document.getElementById("cuentaSelect").value = k.id;
+      document.getElementById("detalle").value = `${k.correo} · Perfil`;
+      document.getElementById("costo").value = (k.costo / k.pantallas).toFixed(2);
+      verificarDuplicado();
+      document.getElementById("nombre").focus();
+      avisar(`Cuenta ${k.correo} lista para asignar.`);
+    }
+
+    function borrarCuenta(id) {
+      const vinculadas = serviciosActivosDeCuenta(id).length;
+      if (vinculadas > 0) { avisar(`No se puede borrar: tiene ${vinculadas} servicio(s) activo(s).`, "cuentas"); return; }
+      cuentas = cuentas.filter(k => k.id !== id);
+      guardarTodo();
+      avisar("Cuenta eliminada.", "cuentas");
+      renderCuentas();
+      renderStats();
+    }
+
+    function normalizarTelefono(raw) {
+      let digits = String(raw || "").replace(/\D/g, "");
+      if (!digits) return "";
+      if (digits.startsWith("0") && digits.length === 11) digits = "58" + digits.slice(1);
+      return digits;
+    }
+
+    function diasParaVencer(fechaTexto) {
+      const hoy = new Date();
+      hoy.setHours(0, 0, 0, 0);
+      const vence = new Date(fechaTexto + "T00:00:00");
+      return Math.ceil((vence - hoy) / (1000 * 60 * 60 * 24));
+    }
+
+    function vencimientoMasProximo(c) {
+      const fechas = (c.servicios || []).map(s => s.vence).filter(Boolean).sort();
+      return fechas[0] || new Date().toISOString().slice(0, 10);
+    }
+
+    function estadoDe(c) {
+      if (c.estado === "norenovo") return { clave: "norenovo", texto: "No renovó" };
+      if (c.estado === "archivada") return { clave: "archivada", texto: "Archivada" };
+      const dias = diasParaVencer(vencimientoMasProximo(c));
+      if (dias < 0) return { clave: "vencido", texto: `Vencido hace ${Math.abs(dias)}d` };
+      if (dias <= 3) return { clave: "vence", texto: dias === 0 ? "Vence hoy" : `Vence en ${dias}d` };
+      return { clave: "activo", texto: `Faltan ${dias}d` };
+    }
+
+    function totalCliente(c, campo) {
+      return (c.servicios || []).reduce((sum, s) => sum + Number(s[campo] || 0), 0);
+    }
+
+    function armarMensajeCobro(c) {
+      const total = totalCliente(c, "precio");
+      const saldo = Number(c.saldoPendiente || 0);
+      const lineas = (c.servicios || []).map(s => {
+        const k = cuentas.find(x => x.id === s.cuentaId);
+        const reb = s.rebaja > 0 ? ` (-${s.rebaja}% rebaja)` : "";
+        return `• ${s.plataforma} (${s.tipo})${reb} — vence ${s.vence} — $${Number(s.precio || 0).toFixed(2)}${k ? ` [${k.correo}]` : ""}`;
+      });
+      const lineaSaldo = saldo > 0 ? `\nSaldo pendiente por pagar: *$${saldo.toFixed(2)}${fmtBs(saldo)}*` : "";
+      return (
+        `Hola ${c.nombre}, te escribo de Streaming Ideal.\n` +
+        `Servicios:\n${lineas.join("\n")}\n` +
+        `Total renovación: $${total.toFixed(2)}${fmtBs(total)}.${lineaSaldo}\n¿Deseas renovar para mantener tus accesos activos?`
+      );
+    }
+
+    function armarMensajeEntrega(c) {
+      const bloques = (c.servicios || []).map(s => {
+        const k = cuentas.find(x => x.id === s.cuentaId);
+        const correo = k?.correo || s.detalle || "por confirmar";
+        const clave = k?.clave ? `\n  Clave: ${k.clave}` : "";
+        const pin = s.pin ? `\n  PIN: ${s.pin}` : "";
+        return `• *${s.plataforma}* (${s.tipo}) · Perfil: ${s.detalle || "asignado"}\n  Correo: ${correo}${clave}${pin}\n  Vence: ${s.vence}`;
+      });
+      return (
+        `¡Hola ${c.nombre}! Aquí tienes tus accesos de *Streaming Ideal*:\n\n` +
+        `${bloques.join("\n\n")}\n\n` +
+        `Importante: no cambies clave ni datos de los perfiles para evitar bloqueos.`
+      );
+    }
+
+    function copiarTexto(msg, label, destino = "asignaciones") {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg).then(() => avisar(label, destino)).catch(() => prompt("Copia el mensaje:", msg));
+      } else prompt("Copia el mensaje:", msg);
+    }
+
+    function copiarAccesosCliente(id) {
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      copiarTexto(armarMensajeEntrega(c), "Accesos copiados.");
+    }
+
+    function enviarWA(id, modo) {
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      const phone = normalizarTelefono(c.whatsapp);
+      if (!phone) { avisar("Agrega un número de WhatsApp válido en este cliente."); return; }
+      const msg = modo === "entrega" ? armarMensajeEntrega(c) : armarMensajeCobro(c);
+      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+    }
+
+    function marcarNoRenovo(id) {
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      const hoyISO = new Date().toISOString().slice(0, 10);
+      if (c.estado === "activa") {
+        c.estado = "norenovo";
+        c.historial.unshift({
+          fecha: hoyISO,
+          tipo: "no renovó",
+          monto: 0,
+          metodo: "-",
+          servicio: (c.servicios || []).map(s => s.plataforma).join(", "),
+          detalle: "Suscripción desactivada; historial de compras conservado y cupos liberados."
+        });
+        avisar(`${c.nombre} marcado como No renovó. Su historial sigue intacto en la pestaña Historial.`);
+      } else {
+        c.estado = "activa";
+        c.historial.unshift({
+          fecha: hoyISO,
+          tipo: "reactivada",
+          monto: 0,
+          metodo: "-",
+          servicio: (c.servicios || []).map(s => s.plataforma).join(", "),
+          detalle: "Cliente reactivado."
+        });
+        avisar(`${c.nombre} reactivado.`);
+      }
+      guardarTodo();
+      renderAsignaciones();
+    }
+
+    function abrirAbono(id) {
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById("aboId").value = c.id;
+      const saldo = Number(c.saldoPendiente || 0);
+      document.getElementById("aboInfo").textContent = `${c.nombre} · Saldo pendiente actual: $${saldo.toFixed(2)}${fmtBs(saldo)}`;
+      document.getElementById("aboMonto").value = saldo > 0 ? saldo.toFixed(2) : "";
+      document.getElementById("aboNota").value = "";
+      document.getElementById("modalAbono").classList.add("abierto");
+    }
+
+    function confirmarAbono() {
+      const id = Number(document.getElementById("aboId").value);
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      const monto = Math.max(0, Number(document.getElementById("aboMonto").value || 0));
+      if (monto <= 0) { avisar("Ingresa un monto válido."); return; }
+      const metodo = document.getElementById("aboMetodo").value;
+      const nota = document.getElementById("aboNota").value.trim();
+      const hoyISO = new Date().toISOString().slice(0, 10);
+      c.saldoPendiente = Math.max(0, Number((Number(c.saldoPendiente || 0) - monto).toFixed(2)));
+      c.historial.unshift({
+        fecha: hoyISO,
+        tipo: "abono",
+        monto,
+        metodo,
+        servicio: (c.servicios || []).map(s => s.plataforma).join(", "),
+        detalle: nota || `Saldo restante: $${c.saldoPendiente.toFixed(2)}`
+      });
+      guardarTodo();
+      cerrarModal("modalAbono");
+      avisar(`Abono de $${monto.toFixed(2)} registrado.`);
+      renderAsignaciones();
+    }
+
+    function abrirRenovar(id) {
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      const total = totalCliente(c, "precio");
+      document.getElementById("renId").value = c.id;
+      document.getElementById("renInfo").textContent = `${c.nombre} · ${(c.servicios || []).length} servicio(s) · vence ${vencimientoMasProximo(c)}`;
+      document.getElementById("renDiasPreset").value = "30";
+      document.getElementById("renDias").value = "30";
+      document.getElementById("renMonto").value = total.toFixed(2);
+      document.getElementById("renMetodo").value = c.servicios?.[0]?.metodo || "Pago Móvil";
+      document.getElementById("modalRenovar").classList.add("abierto");
+    }
+
+    function aplicarPresetDias() {
+      const p = document.getElementById("renDiasPreset").value;
+      if (p !== "custom") document.getElementById("renDias").value = p;
+    }
+
+    function confirmarRenovacion() {
+      const id = Number(document.getElementById("renId").value);
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      const dias = Math.max(1, Number(document.getElementById("renDias").value || 30));
+      const totalCiclo = totalCliente(c, "precio");
+      const montoPagado = Math.max(0, Number(document.getElementById("renMonto").value || 0));
+      const metodo = document.getElementById("renMetodo").value;
+      const hoyISO = new Date().toISOString().slice(0, 10);
+
+      c.servicios = (c.servicios || []).map(s => {
+        const base = diasParaVencer(s.vence) < 0 ? new Date() : new Date(s.vence + "T00:00:00");
+        base.setDate(base.getDate() + dias);
+        return { ...s, metodo, vence: base.toISOString().slice(0, 10) };
+      });
+      c.estado = "activa";
+      if (montoPagado < totalCiclo) {
+        c.saldoPendiente = Number((Number(c.saldoPendiente || 0) + (totalCiclo - montoPagado)).toFixed(2));
+      } else {
+        c.saldoPendiente = 0;
+      }
+      c.historial.unshift({
+        fecha: hoyISO,
+        tipo: `renovación +${dias}d`,
+        monto: montoPagado,
+        metodo,
+        servicio: (c.servicios || []).map(s => s.plataforma).join(", "),
+        detalle: `Próximo vence: ${vencimientoMasProximo(c)}` + (c.saldoPendiente > 0 ? ` · Saldo pend.: $${c.saldoPendiente.toFixed(2)}` : "")
+      });
+      guardarTodo();
+      cerrarModal("modalRenovar");
+      avisar(`Renovado +${dias}d.`);
+      renderAsignaciones();
+    }
+
+    function abrirEditar(id) {
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      serviciosModalTemp = (c.servicios || []).map(s => ({ ...s }));
+      document.getElementById("editId").value = c.id;
+      document.getElementById("editNombre").value = c.nombre;
+      document.getElementById("editWhatsapp").value = c.whatsapp || "";
+      document.getElementById("editPlataforma").value = serviciosModalTemp[0]?.plataforma || "Netflix";
+      document.getElementById("editRebaja").value = "";
+      precioEditadoModal = false;
+      refrescarSelectorCuentas("editCuentaSelect", "editPlataforma", "editDetalle", serviciosModalTemp[0]?.cuentaId || "");
+      aplicarPrecioCatalogo("editPlataforma", "editRebaja", "editPrecio", true, "modal");
+      document.getElementById("editVence").value = vencimientoMasProximo(c);
+      document.getElementById("editNotas").value = c.notas || "";
+      document.getElementById("motivoCaida").value = "";
+      renderServiciosModal();
+      document.getElementById("modalBg").classList.add("abierto");
+    }
+
+    function renderServiciosModal() {
+      const el = document.getElementById("editServiciosLista");
+      el.innerHTML = `<div class="meta" style="margin-top:0;"><strong>Servicios actuales (${serviciosModalTemp.length})</strong></div>` +
+        serviciosModalTemp.map((s, i) => `
+          <div class="srv-row">
+            <div><strong>${escapar(s.plataforma)}</strong> (${s.tipo})${s.rebaja > 0 ? ` · -${s.rebaja}%` : ""} · ${escapar(s.detalle || "sin perfil")} · vence ${escapar(s.vence)} · <strong class="mono">$${Number(s.precio || 0).toFixed(2)}</strong></div>
+            ${serviciosModalTemp.length > 1 ? `<button type="button" class="btn-rojo btn-sm" onclick="quitarServicioModal(${i})">Quitar</button>` : ""}
+          </div>
+        `).join("");
+    }
+
+    function quitarServicioModal(idx) {
+      serviciosModalTemp.splice(idx, 1);
+      renderServiciosModal();
+    }
+
+    function agregarServicioEnModal() {
+      const srv = leerFormularioServicio("edit");
+      if (!srv.vence) { avisar("Elige fecha de vencimiento para el nuevo servicio."); return; }
+      serviciosModalTemp.push(srv);
+      limpiarFormularioServicio("edit");
+      renderServiciosModal();
+    }
+
+    function cerrarModal(id) { document.getElementById(id).classList.remove("abierto"); }
+    function cerrarModalFondo(e, id) { if (e.target.id === id) cerrarModal(id); }
+
+    function guardarEdicion() {
+      const id = Number(document.getElementById("editId").value);
+      const c = clientes.find(x => x.id === id);
+      if (!c || !serviciosModalTemp.length) return;
+      const motivoCaida = document.getElementById("motivoCaida").value.trim();
+      const hoyISO = new Date().toISOString().slice(0, 10);
+      c.nombre = document.getElementById("editNombre").value.trim() || c.nombre;
+      c.whatsapp = document.getElementById("editWhatsapp").value.trim();
+      c.servicios = serviciosModalTemp.map(s => ({ ...s }));
+      c.notas = document.getElementById("editNotas").value.trim();
+      if (motivoCaida) {
+        c.historial.unshift({
+          fecha: hoyISO,
+          tipo: "caída / reemplazo",
+          monto: 0,
+          metodo: "-",
+          servicio: c.servicios.map(s => s.plataforma).join(", "),
+          detalle: motivoCaida
+        });
+      }
+      guardarTodo();
+      cerrarModal("modalBg");
+      avisar("Cambios guardados.");
+      renderAsignaciones();
+    }
+
+    function borrarAsignacion(id) {
+      const c = clientes.find(x => x.id === id);
+      if (!c) return;
+      if (!confirm(`¿Seguro que quieres borrar definitivamente a ${c.nombre} y TODO su historial? (Si solo dejó de pagar, usa "No renovó" para conservar sus compras).`)) return;
+      clientes = clientes.filter(x => x.id !== id);
+      guardarTodo();
+      avisar(`Eliminado: ${c.nombre}.`);
+      renderAsignaciones();
+    }
+
+    function setFiltro(f) {
+      filtroActual = f;
+      ["todos", "vence", "vencido", "inactivos"].forEach(k => {
+        document.getElementById("f-" + k).classList.toggle("filtro-activo", k === f);
+      });
+      renderAsignaciones();
+    }
+
+    function exportarJSON() {
+      try {
+        const payload = { version: 7, cuentas, asignaciones: clientes, tasaBs, catalogoPrecios };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `streaming-ideal-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        ultimoBackupISO = new Date().toISOString();
+        guardarTodo();
+        renderRespaldoMeta();
+        avisar("Respaldo JSON descargado.");
+      } catch (err) { avisar("No se pudo exportar: " + err.message); }
+    }
+
+    function importarJSON(e) {
+      const archivo = e.target.files[0];
+      if (!archivo) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (Array.isArray(data)) clientes = data.map(normalizarRegistro);
+          else if (data && Array.isArray(data.asignaciones)) {
+            clientes = data.asignaciones.map(normalizarRegistro);
+            cuentas = Array.isArray(data.cuentas) ? data.cuentas.map(normalizarCuenta) : cuentas;
+            if (data.tasaBs) { tasaBs = Number(data.tasaBs) || 0; document.getElementById("tasaBs").value = tasaBs > 0 ? tasaBs : ""; }
+            if (data.catalogoPrecios && typeof data.catalogoPrecios === "object") catalogoPrecios = { ...catalogoPrecios, ...data.catalogoPrecios };
+          } else throw new Error("Formato inválido");
+          guardarTodo();
+          refrescarSelectorCuentas("cuentaSelect", "plataforma", "detalle");
+          avisar("Respaldo importado.");
+          renderAsignaciones();
+          renderCuentas();
+        } catch { avisar("El archivo JSON no es válido."); }
+        e.target.value = "";
+      };
+      reader.readAsText(archivo);
+    }
+
+    function escapar(txt) {
+      return String(txt || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function renderStats() {
+      const activas = clientes.filter(c => c.estado === "activa");
+      const totalVenta = activas.reduce((s, c) => s + totalCliente(c, "precio"), 0);
+      const totalCosto = activas.reduce((s, c) => s + totalCliente(c, "costo"), 0);
+      const totalServicios = activas.reduce((s, c) => s + (c.servicios || []).length, 0);
+      const margen = totalVenta - totalCosto;
+      const alertas = activas.filter(c => diasParaVencer(vencimientoMasProximo(c)) <= 3).length;
+      document.getElementById("stats").innerHTML = `
+        <div class="stat"><div class="lbl">Clientes / Serv.</div><div class="val">${activas.length} / ${totalServicios}</div></div>
+        <div class="stat"><div class="lbl">Inventario</div><div class="val">${cuentas.length}</div></div>
+        <div class="stat"><div class="lbl">Alertas ≤3d</div><div class="val">${alertas}</div></div>
+        <div class="stat"><div class="lbl">Margen ciclo</div><div class="val">$${margen.toFixed(2)}</div></div>
+      `;
+    }
+
+    function renderHistorialGlobal() {
+      const q = document.getElementById("histBuscador").value.trim().toLowerCase();
+      const qDigits = q.replace(/\D/g, "");
+      const orden = document.getElementById("histOrden").value;
+      const filtroEst = document.getElementById("histEstado").value;
+
+      const registros = [];
+      clientes.forEach(c => {
+        if (filtroEst === "activa" && c.estado !== "activa") return;
+        if (filtroEst === "inactiva" && c.estado === "activa") return;
+
+        const matchNombre = (c.nombre || "").toLowerCase().includes(q);
+        const matchTel = (c.whatsapp || "").toLowerCase().includes(q) || (qDigits && (c.whatsapp || "").replace(/\D/g, "").includes(qDigits));
+        if (q && !matchNombre && !matchTel) return;
+
+        const srvDefault = (c.servicios || []).map(s => s.plataforma).join(", ");
+        (c.historial || []).forEach(h => {
+          registros.push({
+            clienteId: c.id,
+            nombre: c.nombre,
+            whatsapp: c.whatsapp || "",
+            estado: c.estado,
+            fecha: h.fecha || "",
+            tipo: h.tipo || "",
+            monto: Number(h.monto || 0),
+            metodo: h.metodo || "-",
+            servicio: h.servicio || srvDefault || "General",
+            detalle: h.detalle || ""
+          });
+        });
+      });
+
+      registros.sort((a, b) => {
+        if (orden === "fecha_desc") return (b.fecha || "").localeCompare(a.fecha || "");
+        if (orden === "fecha_asc") return (a.fecha || "").localeCompare(b.fecha || "");
+        if (orden === "nombre_asc") return a.nombre.localeCompare(b.nombre, "es");
+        if (orden === "nombre_desc") return b.nombre.localeCompare(a.nombre, "es");
+        if (orden === "servicio_asc") return a.servicio.localeCompare(b.servicio, "es") || (b.fecha || "").localeCompare(a.fecha || "");
+        return 0;
+      });
+
+      const cont = document.getElementById("listaHistorialGlobal");
+      if (!registros.length) {
+        cont.innerHTML = `<div class="caja"><p class="meta" style="margin:0;">No se encontraron registros en el historial con ese filtro o búsqueda.</p></div>`;
+        return;
+      }
+
+      const totalMostrado = registros.reduce((s, r) => s + r.monto, 0);
+      cont.innerHTML = `
+        <div class="caja">
+          <div class="meta" style="margin-top:0;">Mostrando <strong>${registros.length}</strong> movimiento(s) · Total cobrado: <strong class="mono">$${totalMostrado.toFixed(2)}</strong>${fmtBs(totalMostrado)}</div>
+          ${registros.map(r => {
+            const badgeEst = r.estado === "activa"
+              ? `<span class="badge">Activo</span>`
+              : `<span class="badge badge-off">${r.estado === "norenovo" ? "No renovó" : "Archivado"}</span>`;
+            return `
+              <div class="hist-row">
+                <div><strong>${escapar(r.nombre)}</strong>${badgeEst} · <span style="color:var(--acc);">${escapar(r.servicio)}</span></div>
+                <div class="meta" style="margin:2px 0;">
+                  Tel: <span class="mono">${enmascarar(r.whatsapp || "sin número")}</span> · <span class="mono">${escapar(r.fecha)}</span> · <strong>${escapar(r.tipo)}</strong> · <span class="mono">$${r.monto.toFixed(2)}</span> (${escapar(r.metodo)})
+                  ${r.detalle ? `<br>${escapar(r.detalle)}` : ""}
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function renderReportes() {
+      const cajaMap = {};
+      clientes.forEach(c => {
+        (c.historial || []).forEach(h => {
+          const m = Number(h.monto || 0);
+          if (m <= 0) return;
+          const met = h.metodo && h.metodo !== "-" ? h.metodo : "Otro";
+          cajaMap[met] = (cajaMap[met] || 0) + m;
+        });
+      });
+      const cajaArr = Object.entries(cajaMap).sort((a, b) => b[1] - a[1]);
+      const totalCaja = cajaArr.reduce((s, x) => s + x[1], 0);
+      document.getElementById("reporteCaja").innerHTML = cajaArr.length
+        ? cajaArr.map(([met, val]) => `<div class="hist-row"><strong>${escapar(met)}</strong> · <span class="mono">$${val.toFixed(2)}</span>${fmtBs(val)}</div>`).join("") +
+          `<div class="hist-row" style="color:var(--ok);"><strong>Total recaudado</strong> · <span class="mono">$${totalCaja.toFixed(2)}</span>${fmtBs(totalCaja)}</div>`
+        : `<p class="meta">Aún no hay cobros registrados.</p>`;
+
+      const provMap = {};
+      cuentas.forEach(k => {
+        const prov = (k.proveedor || "Sin proveedor").trim() || "Sin proveedor";
+        if (!provMap[prov]) provMap[prov] = { prov, cuentas: 0, activas: 0, caidas: 0, venta: 0, costo: 0 };
+        provMap[prov].cuentas += 1;
+      });
+      clientes.forEach(c => {
+        const caidas = (c.historial || []).filter(h => String(h.tipo || "").includes("caída")).length;
+        (c.servicios || []).forEach(s => {
+          const k = cuentas.find(x => x.id === s.cuentaId);
+          const prov = (k?.proveedor || "Sin proveedor").trim() || "Sin proveedor";
+          if (!provMap[prov]) provMap[prov] = { prov, cuentas: 0, activas: 0, caidas: 0, venta: 0, costo: 0 };
+          if (c.estado === "activa") {
+            provMap[prov].activas += 1;
+            provMap[prov].venta += Number(s.precio || 0);
+            provMap[prov].costo += Number(s.costo || 0);
+          }
+        });
+        const firstProv = (cuentas.find(x => x.id === c.servicios?.[0]?.cuentaId)?.proveedor || "Sin proveedor").trim() || "Sin proveedor";
+        if (provMap[firstProv]) provMap[firstProv].caidas += caidas;
+      });
+      const provArr = Object.values(provMap).sort((a, b) => b.caidas - a.caidas || (b.venta - b.costo) - (a.venta - a.costo));
+      document.getElementById("reporteProveedores").innerHTML = provArr.length
+        ? provArr.map(p => `<div class="hist-row"><strong>${escapar(p.prov)}</strong> · ${p.cuentas} cuentas · ${p.activas} servicios · <strong>${p.caidas} caídas</strong> · Margen: <span class="mono">$${(p.venta - p.costo).toFixed(2)}</span></div>`).join("")
+        : `<p class="meta">Sin datos de proveedores todavía.</p>`;
+
+      const platMap = {};
+      clientes.filter(c => c.estado === "activa").forEach(c => {
+        (c.servicios || []).forEach(s => {
+          const p = s.plataforma || "Otro";
+          if (!platMap[p]) platMap[p] = { count: 0, venta: 0, costo: 0 };
+          platMap[p].count += 1;
+          platMap[p].venta += Number(s.precio || 0);
+          platMap[p].costo += Number(s.costo || 0);
+        });
+      });
+      const platArr = Object.entries(platMap).sort((a, b) => (b[1].venta - b[1].costo) - (a[1].venta - a[1].costo));
+      document.getElementById("reportePlataformas").innerHTML = platArr.length
+        ? platArr.map(([p, d]) => `<div class="hist-row"><strong>${escapar(p)}</strong> · ${d.count} activas · Venta: <span class="mono">$${d.venta.toFixed(2)}</span> · Margen: <span class="mono">$${(d.venta - d.costo).toFixed(2)}</span></div>`).join("")
+        : `<p class="meta">Sin servicios activos todavía.</p>`;
+    }
+
+    function renderGridPrecios() {
+      document.getElementById("gridPrecios").innerHTML = PLATAFORMAS.map(p => `
+        <div class="precio-item">
+          <label for="cat_${escapar(p)}">${escapar(p)}</label>
+          <input id="cat_${escapar(p)}" type="number" step="0.01" min="0" value="${Number(catalogoPrecios[p] || 0)}" oninput="onCambioPrecioCatalogo('${escapar(p)}', this.value)" />
+        </div>
+      `).join("");
+    }
+
+    function onCambioPrecioCatalogo(plat, val) {
+      catalogoPrecios[plat] = Math.max(0, Number(val || 0));
+      actualizarVistaCatalogo();
+      if (!precioEditadoNuevo && document.getElementById("plataforma").value === plat) {
+        aplicarPrecioCatalogo("plataforma", "rebaja", "precio", true, "nuevo");
+      }
+    }
+
+    function guardarCatalogo() {
+      guardarTodo();
+      avisar("Precios del catálogo guardados.", "catalogo");
+    }
+
+    function armarTextoCatalogo() {
+      const lineas = PLATAFORMAS.map(p => {
+        const precio = Number(catalogoPrecios[p] || 0);
+        const bsTxt = tasaBs > 0 ? ` (Bs ${(precio * tasaBs).toFixed(2)})` : "";
+        return `• ${p}: $${precio.toFixed(2)}${bsTxt}`;
+      });
+      return `📺 *Streaming Ideal — Catálogo Disponible*\n\n${lineas.join("\n")}\n\n💳 Métodos: Pago Móvil / USDT\n📩 Escríbenos para consultar pantallas o cuentas completas.`;
+    }
+
+    function actualizarVistaCatalogo() { document.getElementById("previewCatalogo").value = armarTextoCatalogo(); }
+    function copiarCatalogo() { guardarTodo(); copiarTexto(armarTextoCatalogo(), "Catálogo WA copiado.", "catalogo"); }
+
+    function renderCuentas() {
+      const cont = document.getElementById("listaCuentas");
+      if (cuentas.length === 0) { cont.innerHTML = `<p class="meta">Aún no has agregado cuentas al inventario.</p>`; return; }
+      cont.innerHTML = cuentas.map(k => {
+        const ocupantes = serviciosActivosDeCuenta(k.id);
+        const libres = Math.max(0, k.pantallas - Math.min(cuposOcupados(k.id), k.pantallas));
+        const clase = k.vence ? estadoDe({ estado: "activa", servicios: [{ vence: k.vence }] }).clave : "activo";
+        const visible = !modoPrivacidad && !!clavesVisibles[k.id];
+        const claveTxt = k.clave ? (visible ? escapar(k.clave) : "••••••••") : "no anotada";
+        const ocupantesTxt = ocupantes.length ? ocupantes.map(o => `${escapar(o.cliente.nombre)} (${escapar(o.servicio.detalle || o.servicio.tipo)})`).join(", ") : "ninguno";
+        return `
+          <div class="item ${clase === "activo" ? "" : clase}">
+            <div><strong>${enmascarar(k.correo)}</strong><span class="badge">${escapar(k.plataforma)} · ${libres}/${k.pantallas} libres</span></div>
+            <div class="meta">
+              Clave/ref: <strong class="mono">${claveTxt}</strong> · Costo: <span class="mono">$${Number(k.costo || 0).toFixed(2)}</span>
+              ${k.vence ? ` · Vence prov: <span class="mono">${escapar(k.vence)}</span>` : ""}
+              ${k.proveedor ? `<br>Proveedor: ${escapar(k.proveedor)}` : ""}
+              <br>Ocupan cupo: ${ocupantesTxt}
+            </div>
+            <div class="fila">
+              <button type="button" onclick="asignarRapidoDesdeCuenta('${escapar(k.id)}')">Asignar</button>
+              <button type="button" class="btn-ambar" onclick="abrirReemplazoMasivo('${escapar(k.id)}')">Reemplazar</button>
+              <button type="button" class="btn-gris" onclick="abrirEditarCuenta('${escapar(k.id)}')">Editar</button>
+              <button type="button" class="btn-gris" onclick="toggleClave('${escapar(k.id)}')">${visible ? "Ocultar" : "Ver clave"}</button>
+              <button type="button" class="btn-rojo" onclick="borrarCuenta('${escapar(k.id)}')">Borrar</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAsignaciones() {
+      renderStats();
+      renderRespaldoMeta();
+      const lista = document.getElementById("lista");
+      const q = document.getElementById("buscador").value.trim().toLowerCase();
+      const filtrados = clientes.filter(c => {
+        const st = estadoDe(c);
+        const esInactiva = st.clave === "archivada" || st.clave === "norenovo";
+        if (filtroActual === "inactivos" && !esInactiva) return false;
+        if (filtroActual !== "inactivos" && esInactiva) return false;
+        if (filtroActual === "vence" && st.clave !== "vence") return false;
+        if (filtroActual === "vencido" && st.clave !== "vencido") return false;
+        if (!q) return true;
+        const matchSrv = (c.servicios || []).some(s => {
+          const k = cuentas.find(x => x.id === s.cuentaId);
+          return (s.plataforma || "").toLowerCase().includes(q) || (s.detalle || "").toLowerCase().includes(q) || (k?.correo || "").toLowerCase().includes(q);
+        });
+        return (c.nombre || "").toLowerCase().includes(q) || (c.whatsapp || "").toLowerCase().includes(q) || matchSrv;
+      });
+      if (filtrados.length === 0) {
+        lista.innerHTML = `<p class="meta">${clientes.length === 0 ? "Aún no tienes asignaciones guardadas." : "Sin resultados para este filtro."}</p>`;
+        return;
+      }
+      lista.innerHTML = filtrados.map(c => {
+        const st = estadoDe(c);
+        const totalVenta = totalCliente(c, "precio");
+        const totalCosto = totalCliente(c, "costo");
+        const margen = totalVenta - totalCosto;
+        const saldo = Number(c.saldoPendiente || 0);
+        const srvHtml = (c.servicios || []).map(s => {
+          const k = cuentas.find(x => x.id === s.cuentaId);
+          const dias = diasParaVencer(s.vence);
+          const tag = dias < 0 ? `vencido ${Math.abs(dias)}d` : dias <= 3 ? `vence ${dias}d` : `${dias}d`;
+          return `<div class="srv-row"><div><strong>${escapar(s.plataforma)}</strong> (${s.tipo})${s.rebaja > 0 ? ` · -${s.rebaja}%` : ""} · ${enmascarar(s.detalle || "sin perfil")}${s.pin ? ` · PIN <span class="mono">${modoPrivacidad ? "••••" : escapar(s.pin)}</span>` : ""}${k ? ` · <em>${enmascarar(k.correo)}</em>` : ""}<br><span class="meta" style="margin:0;">Vence <span class="mono">${escapar(s.vence)}</span> (${tag}) · <span class="mono">$${Number(s.precio || 0).toFixed(2)}</span></span></div></div>`;
+        }).join("");
+        const histHtml = (c.historial || []).map(h => `<div class="hist-row"><span class="mono">${escapar(h.fecha)}</span> · <strong>${escapar(h.tipo)}</strong> · <span class="mono">$${Number(h.monto || 0).toFixed(2)}</span> (${escapar(h.metodo || "")}) — ${escapar(h.detalle || "")}</div>`).join("");
+        return `
+          <div class="item ${st.clave === "activo" ? "" : st.clave}">
+            <div>
+              <strong>${escapar(c.nombre)}</strong>
+              <span class="badge">${(c.servicios || []).length} servicio(s) · ${st.texto}</span>
+              ${saldo > 0 ? `<span class="badge badge-saldo">Debe $${saldo.toFixed(2)}</span>` : ""}
+            </div>
+            <div class="meta">
+              WA: <span class="mono">${enmascarar(c.whatsapp || "sin número")}</span> · Total: <strong class="mono">$${totalVenta.toFixed(2)}</strong>${fmtBs(totalVenta)} · Costo: <span class="mono">$${totalCosto.toFixed(2)}</span> · Margen: <span class="mono">$${margen.toFixed(2)}</span>
+              ${c.notas ? `<br>Nota: ${escapar(c.notas)}` : ""}
+            </div>
+            <div class="srv-box">${srvHtml}</div>
+            <div class="fila">
+              <button type="button" onclick="abrirRenovar(${c.id})">Renovar</button>
+              <button type="button" class="btn-ambar" onclick="abrirAbono(${c.id})">+ Abono</button>
+              <button type="button" class="btn-verde" onclick="enviarWA(${c.id}, 'cobro')">Cobrar WA</button>
+              <button type="button" class="btn-gris" onclick="enviarWA(${c.id}, 'entrega')">Entregar WA</button>
+            </div>
+            <div class="fila" style="margin-top:6px;">
+              <button type="button" class="btn-verde" onclick="abrirFactura(${c.id})">Factura PNG</button>
+              <button type="button" class="btn-gris" onclick="copiarAccesosCliente(${c.id})">Copiar accesos</button>
+              <button type="button" class="btn-ambar" onclick="abrirEditar(${c.id})">Editar / Caída</button>
+              <button type="button" class="btn-gris" onclick="marcarNoRenovo(${c.id})">${c.estado === "activa" ? "No renovó" : "Reactivar"}</button>
+              <button type="button" class="btn-rojo" onclick="borrarAsignacion(${c.id})">Borrar</button>
+            </div>
+            <details>
+              <summary>Historial (${(c.historial || []).length})</summary>
+              ${histHtml || `<div class="hist-row">Sin movimientos registrados.</div>`}
+            </details>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.querySelectorAll(".nav-item[data-tab]").forEach(btn => {
+      btn.addEventListener("click", () => cambiarTab(btn.dataset.tab));
+    });
+
+    cargarInicial();
+    refrescarSelectorCuentas("cuentaSelect", "plataforma", "detalle");
+    aplicarPrecioCatalogo("plataforma", "rebaja", "precio", true, "nuevo");
+    renderAsignaciones();
+  </script>
+</body>
+</html>
