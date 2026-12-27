@@ -1,0 +1,12 @@
+name = "streamingideal-admin"
+main = "src/index.js"
+compatibility_date = "2026-12-17"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "streaming-ideal-bd"
+database_id = "e4e0dcd5-44bb-49d3-baf1-9f8b14fbbcfc"
