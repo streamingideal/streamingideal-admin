@@ -74,7 +74,6 @@
     h2 { font-size: 0.96rem; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 10px; color: #f8fafc; }
     .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
 
-    /* Botón hamburguesa (3 rayitas) */
     .menu-btn {
       width: 40px; height: 40px; padding: 0; margin: 0; flex-shrink: 0;
       display: grid; place-items: center; border-radius: 11px;
@@ -88,7 +87,6 @@
     .burger { width: 18px; display: flex; flex-direction: column; gap: 4px; }
     .burger span { display: block; height: 2px; border-radius: 999px; background: #e2e8f0; transition: transform 0.18s ease, opacity 0.18s ease; }
 
-    /* Menú desplegable de secciones */
     .nav-backdrop {
       position: fixed; inset: 0; z-index: 45;
       background: rgba(2, 6, 23, 0.56); backdrop-filter: blur(4px);
@@ -531,6 +529,7 @@
       </div>
       <textarea id="editNotas" placeholder="Notas"></textarea>
       <input id="motivoCaida" placeholder="Motivo de caída / reemplazo (opcional al guardar)" />
+      <div id="editAviso" class="aviso" style="color: var(--gold); margin-bottom: 8px;"></div>
       <div class="fila">
         <button type="button" onclick="guardarEdicion()">Guardar cambios</button>
         <button type="button" class="btn-gris" onclick="cerrarModal('modalBg')">Cancelar</button>
@@ -682,6 +681,10 @@
     let modoPrivacidad = false;
     const clavesVisibles = {};
     let ultimoCanvasFactura = null;
+
+    function buscarClientePorId(id) {
+      return clientes.find(x => String(x.id) === String(id));
+    }
 
     function abrirMenu() {
       document.getElementById("navDrawer").classList.add("abierto");
@@ -920,7 +923,7 @@
     function serviciosActivosDeCuenta(cuentaId, excluirClienteId = null) {
       const items = [];
       clientes.forEach(c => {
-        if (c.estado !== "activa" || c.id === excluirClienteId) return;
+        if (c.estado !== "activa" || (excluirClienteId !== null && String(c.id) === String(excluirClienteId))) return;
         (c.servicios || []).forEach(s => {
           if (s.cuentaId === cuentaId) items.push({ cliente: c, servicio: s });
         });
@@ -936,7 +939,7 @@
     function refrescarSelectorCuentas(selectId, platId, detalleId, seleccionado = "") {
       const plat = document.getElementById(platId).value;
       const sel = document.getElementById(selectId);
-      const excluirId = selectId === "editCuentaSelect" ? Number(document.getElementById("editId").value) : null;
+      const excluirId = selectId === "editCuentaSelect" ? document.getElementById("editId").value : null;
       const candidatas = cuentas.filter(k => k.plataforma === plat);
       const opts = [`<option value="">-- Sin cuenta vinculada (manual) --</option>`];
       candidatas.forEach(k => {
@@ -1107,7 +1110,6 @@
       } catch (err) { avisar("Error al guardar: " + err.message); }
     }
 
-    /* Factura digital en imagen PNG */
     function dibujarFacturaCanvas(c) {
       const servicios = c.servicios || [];
       const total = totalCliente(c, "precio");
@@ -1246,7 +1248,7 @@
     }
 
     function abrirFactura(clienteId) {
-      const c = clientes.find(x => x.id === clienteId);
+      const c = buscarClientePorId(clienteId);
       if (!c) return;
       const canvas = dibujarFacturaCanvas(c);
       ultimoCanvasFactura = canvas;
@@ -1257,8 +1259,8 @@
     }
 
     function descargarFacturaPNG() {
-      const id = Number(document.getElementById("facClienteId").value);
-      const c = clientes.find(x => x.id === id);
+      const id = document.getElementById("facClienteId").value;
+      const c = buscarClientePorId(id);
       const canvas = ultimoCanvasFactura || (c ? dibujarFacturaCanvas(c) : null);
       if (!canvas) return;
       const a = document.createElement("a");
@@ -1270,8 +1272,8 @@
     }
 
     function compartirFacturaWA() {
-      const id = Number(document.getElementById("facClienteId").value);
-      const c = clientes.find(x => x.id === id);
+      const id = document.getElementById("facClienteId").value;
+      const c = buscarClientePorId(id);
       const canvas = ultimoCanvasFactura || (c ? dibujarFacturaCanvas(c) : null);
       if (!c || !canvas) return;
 
@@ -1318,7 +1320,7 @@
     }
 
     function abrirEditarCuenta(id) {
-      const k = cuentas.find(x => x.id === id);
+      const k = cuentas.find(x => String(x.id) === String(id));
       if (!k) return;
       document.getElementById("editCtaId").value = k.id;
       document.getElementById("editCtaPlataforma").value = k.plataforma;
@@ -1333,7 +1335,7 @@
 
     function guardarEdicionCuenta() {
       const id = document.getElementById("editCtaId").value;
-      const k = cuentas.find(x => x.id === id);
+      const k = cuentas.find(x => String(x.id) === String(id));
       if (!k) return;
       k.plataforma = document.getElementById("editCtaPlataforma").value;
       k.pantallas = Math.max(1, Number(document.getElementById("editCtaPantallas").value || 1));
@@ -1350,11 +1352,11 @@
     }
 
     function abrirReemplazoMasivo(origenId) {
-      const orig = cuentas.find(x => x.id === origenId);
+      const orig = cuentas.find(x => String(x.id) === String(origenId));
       if (!orig) return;
       const afectados = serviciosActivosDeCuenta(origenId);
       if (!afectados.length) { avisar("Esta cuenta no tiene clientes activos vinculados.", "cuentas"); return; }
-      const destinos = cuentas.filter(x => x.id !== origenId && x.plataforma === orig.plataforma);
+      const destinos = cuentas.filter(x => String(x.id) !== String(origenId) && x.plataforma === orig.plataforma);
       if (!destinos.length) { avisar(`Agrega primero otra cuenta de ${orig.plataforma} para poder moverlos.`, "cuentas"); return; }
       document.getElementById("repOrigenId").value = origenId;
       document.getElementById("repInfo").textContent = `Mover ${afectados.length} servicio(s) activo(s) de ${orig.correo} (${orig.plataforma}) a:`;
@@ -1369,8 +1371,8 @@
       const origId = document.getElementById("repOrigenId").value;
       const destId = document.getElementById("repDestinoId").value;
       const motivo = document.getElementById("repMotivo").value.trim() || "Reemplazo masivo de cuenta madre";
-      const orig = cuentas.find(x => x.id === origId);
-      const dest = cuentas.find(x => x.id === destId);
+      const orig = cuentas.find(x => String(x.id) === String(origId));
+      const dest = cuentas.find(x => String(x.id) === String(destId));
       if (!orig || !dest) return;
       const hoyISO = new Date().toISOString().slice(0, 10);
       let movidos = 0;
@@ -1410,7 +1412,7 @@
     function toggleClave(id) { clavesVisibles[id] = !clavesVisibles[id]; renderCuentas(); }
 
     function asignarRapidoDesdeCuenta(cuentaId) {
-      const k = cuentas.find(x => x.id === cuentaId);
+      const k = cuentas.find(x => String(x.id) === String(cuentaId));
       if (!k) return;
       cambiarTab("asignaciones");
       document.getElementById("plataforma").value = k.plataforma;
@@ -1428,7 +1430,7 @@
     function borrarCuenta(id) {
       const vinculadas = serviciosActivosDeCuenta(id).length;
       if (vinculadas > 0) { avisar(`No se puede borrar: tiene ${vinculadas} servicio(s) activo(s).`, "cuentas"); return; }
-      cuentas = cuentas.filter(k => k.id !== id);
+      cuentas = cuentas.filter(k => String(k.id) !== String(id));
       guardarTodo();
       avisar("Cuenta eliminada.", "cuentas");
       renderCuentas();
@@ -1505,13 +1507,13 @@
     }
 
     function copiarAccesosCliente(id) {
-      const c = clientes.find(x => x.id === id);
+      const c = buscarClientePorId(id);
       if (!c) return;
       copiarTexto(armarMensajeEntrega(c), "Accesos copiados.");
     }
 
     function enviarWA(id, modo) {
-      const c = clientes.find(x => x.id === id);
+      const c = buscarClientePorId(id);
       if (!c) return;
       const phone = normalizarTelefono(c.whatsapp);
       if (!phone) { avisar("Agrega un número de WhatsApp válido en este cliente."); return; }
@@ -1520,7 +1522,7 @@
     }
 
     function marcarNoRenovo(id) {
-      const c = clientes.find(x => x.id === id);
+      const c = buscarClientePorId(id);
       if (!c) return;
       const hoyISO = new Date().toISOString().slice(0, 10);
       if (c.estado === "activa") {
@@ -1551,7 +1553,7 @@
     }
 
     function abrirAbono(id) {
-      const c = clientes.find(x => x.id === id);
+      const c = buscarClientePorId(id);
       if (!c) return;
       document.getElementById("aboId").value = c.id;
       const saldo = Number(c.saldoPendiente || 0);
@@ -1562,8 +1564,8 @@
     }
 
     function confirmarAbono() {
-      const id = Number(document.getElementById("aboId").value);
-      const c = clientes.find(x => x.id === id);
+      const id = document.getElementById("aboId").value;
+      const c = buscarClientePorId(id);
       if (!c) return;
       const monto = Math.max(0, Number(document.getElementById("aboMonto").value || 0));
       if (monto <= 0) { avisar("Ingresa un monto válido."); return; }
@@ -1586,7 +1588,7 @@
     }
 
     function abrirRenovar(id) {
-      const c = clientes.find(x => x.id === id);
+      const c = buscarClientePorId(id);
       if (!c) return;
       const total = totalCliente(c, "precio");
       document.getElementById("renId").value = c.id;
@@ -1604,8 +1606,8 @@
     }
 
     function confirmarRenovacion() {
-      const id = Number(document.getElementById("renId").value);
-      const c = clientes.find(x => x.id === id);
+      const id = document.getElementById("renId").value;
+      const c = buscarClientePorId(id);
       if (!c) return;
       const dias = Math.max(1, Number(document.getElementById("renDias").value || 30));
       const totalCiclo = totalCliente(c, "precio");
@@ -1639,7 +1641,7 @@
     }
 
     function abrirEditar(id) {
-      const c = clientes.find(x => x.id === id);
+      const c = buscarClientePorId(id);
       if (!c) return;
       serviciosModalTemp = (c.servicios || []).map(s => ({ ...s }));
       document.getElementById("editId").value = c.id;
@@ -1650,32 +1652,92 @@
       precioEditadoModal = false;
       refrescarSelectorCuentas("editCuentaSelect", "editPlataforma", "editDetalle", serviciosModalTemp[0]?.cuentaId || "");
       aplicarPrecioCatalogo("editPlataforma", "editRebaja", "editPrecio", true, "modal");
-      document.getElementById("editVence").value = vencimientoMasProximo(c);
+      document.getElementById("editVence").value = "";
       document.getElementById("editNotas").value = c.notas || "";
       document.getElementById("motivoCaida").value = "";
+      const avisoEl = document.getElementById("editAviso");
+      if (avisoEl) avisoEl.textContent = "";
       renderServiciosModal();
       document.getElementById("modalBg").classList.add("abierto");
     }
 
+    function actualizarCampoServicioModal(idx, campo, valor) {
+      if (!serviciosModalTemp[idx]) return;
+      if (campo === "precio" || campo === "costo" || campo === "rebaja") {
+        serviciosModalTemp[idx][campo] = Math.max(0, Number(valor || 0));
+      } else {
+        serviciosModalTemp[idx][campo] = valor;
+      }
+    }
+
     function renderServiciosModal() {
       const el = document.getElementById("editServiciosLista");
-      el.innerHTML = `<div class="meta" style="margin-top:0;"><strong>Servicios actuales (${serviciosModalTemp.length})</strong></div>` +
+      el.innerHTML =
+        `<div class="meta" style="margin-top:0;"><strong>Servicios actuales (${serviciosModalTemp.length}) — edita vencimiento o precio</strong></div>` +
         serviciosModalTemp.map((s, i) => `
-          <div class="srv-row">
-            <div><strong>${escapar(s.plataforma)}</strong> (${s.tipo})${s.rebaja > 0 ? ` · -${s.rebaja}%` : ""} · ${escapar(s.detalle || "sin perfil")} · vence ${escapar(s.vence)} · <strong class="mono">$${Number(s.precio || 0).toFixed(2)}</strong></div>
+          <div class="srv-row srv-edit-card" data-srv-id="${escapar(s.id || "")}" data-srv-idx="${i}" style="flex-wrap:wrap; align-items:flex-end;">
+            <div style="flex:1; min-width:220px;">
+              <div><strong>${escapar(s.plataforma)}</strong> (${s.tipo})${s.rebaja > 0 ? ` · -${s.rebaja}%` : ""} · ${escapar(s.detalle || "sin perfil")}</div>
+              <div class="fila" style="margin-top:6px;">
+                <input
+                  type="date"
+                  data-srv-campo="vence"
+                  value="${escapar((s.vence || "").slice(0, 10))}"
+                  aria-label="Vencimiento de ${escapar(s.plataforma)}"
+                  oninput="actualizarCampoServicioModal(${i}, 'vence', this.value)"
+                  onchange="actualizarCampoServicioModal(${i}, 'vence', this.value)"
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  data-srv-campo="precio"
+                  value="${Number(s.precio || 0)}"
+                  aria-label="Precio de ${escapar(s.plataforma)}"
+                  oninput="actualizarCampoServicioModal(${i}, 'precio', this.value)"
+                  onchange="actualizarCampoServicioModal(${i}, 'precio', this.value)"
+                />
+              </div>
+            </div>
             ${serviciosModalTemp.length > 1 ? `<button type="button" class="btn-rojo btn-sm" onclick="quitarServicioModal(${i})">Quitar</button>` : ""}
           </div>
         `).join("");
     }
 
+    function sincronizarServiciosModalDesdeDOM() {
+      const contenedor = document.getElementById("editServiciosLista");
+      if (!contenedor) return;
+      contenedor.querySelectorAll(".srv-edit-card").forEach((card, fallbackIdx) => {
+        const idxAttr = Number(card.dataset.srvIdx);
+        const idx = Number.isInteger(idxAttr) && serviciosModalTemp[idxAttr] ? idxAttr : fallbackIdx;
+        if (!serviciosModalTemp[idx]) return;
+
+        const venceInput = card.querySelector('[data-srv-campo="vence"]');
+        const precioInput = card.querySelector('[data-srv-campo="precio"]');
+
+        if (venceInput && venceInput.value) {
+          serviciosModalTemp[idx].vence = venceInput.value.slice(0, 10);
+        }
+        if (precioInput && precioInput.value !== "") {
+          serviciosModalTemp[idx].precio = Math.max(0, Number(precioInput.value || 0));
+        }
+      });
+    }
+
     function quitarServicioModal(idx) {
+      sincronizarServiciosModalDesdeDOM();
       serviciosModalTemp.splice(idx, 1);
       renderServiciosModal();
     }
 
     function agregarServicioEnModal() {
+      sincronizarServiciosModalDesdeDOM();
       const srv = leerFormularioServicio("edit");
-      if (!srv.vence) { avisar("Elige fecha de vencimiento para el nuevo servicio."); return; }
+      if (!srv.vence) {
+        const avisoEl = document.getElementById("editAviso");
+        if (avisoEl) avisoEl.textContent = "Elige fecha de vencimiento para el nuevo servicio.";
+        return;
+      }
       serviciosModalTemp.push(srv);
       limpiarFormularioServicio("edit");
       renderServiciosModal();
@@ -1685,15 +1747,59 @@
     function cerrarModalFondo(e, id) { if (e.target.id === id) cerrarModal(id); }
 
     function guardarEdicion() {
-      const id = Number(document.getElementById("editId").value);
-      const c = clientes.find(x => x.id === id);
-      if (!c || !serviciosModalTemp.length) return;
+      const avisoEl = document.getElementById("editAviso");
+      if (document.activeElement && typeof document.activeElement.blur === "function") {
+        document.activeElement.blur();
+      }
+
+      const id = document.getElementById("editId").value;
+      const c = buscarClientePorId(id);
+      if (!c) {
+        if (avisoEl) avisoEl.textContent = "No se encontró el cliente a editar.";
+        return;
+      }
+
+      sincronizarServiciosModalDesdeDOM();
+      if (!serviciosModalTemp.length) {
+        if (avisoEl) avisoEl.textContent = "El cliente debe tener al menos un servicio.";
+        return;
+      }
+
+      const anterioresPorId = new Map((c.servicios || []).map(s => [String(s.id), s]));
+      const cambiosVence = [];
+
+      serviciosModalTemp = serviciosModalTemp.map((s, idx) => {
+        const prev = anterioresPorId.get(String(s.id)) || (c.servicios || [])[idx];
+        const venceFinal = (s.vence && s.vence.trim()) || prev?.vence || new Date().toISOString().slice(0, 10);
+        if (prev && prev.vence && venceFinal !== prev.vence) {
+          cambiosVence.push(`${s.plataforma}: ${prev.vence} → ${venceFinal}`);
+        }
+        return {
+          ...s,
+          vence: venceFinal,
+          precio: Math.max(0, Number(s.precio || 0))
+        };
+      });
+
       const motivoCaida = document.getElementById("motivoCaida").value.trim();
       const hoyISO = new Date().toISOString().slice(0, 10);
       c.nombre = document.getElementById("editNombre").value.trim() || c.nombre;
       c.whatsapp = document.getElementById("editWhatsapp").value.trim();
       c.servicios = serviciosModalTemp.map(s => ({ ...s }));
       c.notas = document.getElementById("editNotas").value.trim();
+      c.historial = Array.isArray(c.historial) ? c.historial : [];
+
+      if (cambiosVence.length) {
+        c.historial.unshift({
+          fecha: hoyISO,
+          tipo: "edición vencimiento",
+          monto: 0,
+          metodo: "-",
+          servicio: c.servicios.map(s => s.plataforma).join(", "),
+          detalle: cambiosVence.join(" · ")
+        });
+      }
+
       if (motivoCaida) {
         c.historial.unshift({
           fecha: hoyISO,
@@ -1704,17 +1810,22 @@
           detalle: motivoCaida
         });
       }
+
       guardarTodo();
+      if (avisoEl) avisoEl.textContent = "";
       cerrarModal("modalBg");
       avisar("Cambios guardados.");
       renderAsignaciones();
+      if (!document.getElementById("vista-historial").classList.contains("oculto")) {
+        renderHistorialGlobal();
+      }
     }
 
     function borrarAsignacion(id) {
-      const c = clientes.find(x => x.id === id);
+      const c = buscarClientePorId(id);
       if (!c) return;
       if (!confirm(`¿Seguro que quieres borrar definitivamente a ${c.nombre} y TODO su historial? (Si solo dejó de pagar, usa "No renovó" para conservar sus compras).`)) return;
-      clientes = clientes.filter(x => x.id !== id);
+      clientes = clientes.filter(x => String(x.id) !== String(id));
       guardarTodo();
       avisar(`Eliminado: ${c.nombre}.`);
       renderAsignaciones();
@@ -2018,6 +2129,7 @@
           return `<div class="srv-row"><div><strong>${escapar(s.plataforma)}</strong> (${s.tipo})${s.rebaja > 0 ? ` · -${s.rebaja}%` : ""} · ${enmascarar(s.detalle || "sin perfil")}${s.pin ? ` · PIN <span class="mono">${modoPrivacidad ? "••••" : escapar(s.pin)}</span>` : ""}${k ? ` · <em>${enmascarar(k.correo)}</em>` : ""}<br><span class="meta" style="margin:0;">Vence <span class="mono">${escapar(s.vence)}</span> (${tag}) · <span class="mono">$${Number(s.precio || 0).toFixed(2)}</span></span></div></div>`;
         }).join("");
         const histHtml = (c.historial || []).map(h => `<div class="hist-row"><span class="mono">${escapar(h.fecha)}</span> · <strong>${escapar(h.tipo)}</strong> · <span class="mono">$${Number(h.monto || 0).toFixed(2)}</span> (${escapar(h.metodo || "")}) — ${escapar(h.detalle || "")}</div>`).join("");
+        const cid = JSON.stringify(String(c.id));
         return `
           <div class="item ${st.clave === "activo" ? "" : st.clave}">
             <div>
@@ -2031,17 +2143,17 @@
             </div>
             <div class="srv-box">${srvHtml}</div>
             <div class="fila">
-              <button type="button" onclick="abrirRenovar(${c.id})">Renovar</button>
-              <button type="button" class="btn-ambar" onclick="abrirAbono(${c.id})">+ Abono</button>
-              <button type="button" class="btn-verde" onclick="enviarWA(${c.id}, 'cobro')">Cobrar WA</button>
-              <button type="button" class="btn-gris" onclick="enviarWA(${c.id}, 'entrega')">Entregar WA</button>
+              <button type="button" onclick='abrirRenovar(${cid})'>Renovar</button>
+              <button type="button" class="btn-ambar" onclick='abrirAbono(${cid})'>+ Abono</button>
+              <button type="button" class="btn-verde" onclick='enviarWA(${cid}, "cobro")'>Cobrar WA</button>
+              <button type="button" class="btn-gris" onclick='enviarWA(${cid}, "entrega")'>Entregar WA</button>
             </div>
             <div class="fila" style="margin-top:6px;">
-              <button type="button" class="btn-verde" onclick="abrirFactura(${c.id})">Factura PNG</button>
-              <button type="button" class="btn-gris" onclick="copiarAccesosCliente(${c.id})">Copiar accesos</button>
-              <button type="button" class="btn-ambar" onclick="abrirEditar(${c.id})">Editar / Caída</button>
-              <button type="button" class="btn-gris" onclick="marcarNoRenovo(${c.id})">${c.estado === "activa" ? "No renovó" : "Reactivar"}</button>
-              <button type="button" class="btn-rojo" onclick="borrarAsignacion(${c.id})">Borrar</button>
+              <button type="button" class="btn-verde" onclick='abrirFactura(${cid})'>Factura PNG</button>
+              <button type="button" class="btn-gris" onclick='copiarAccesosCliente(${cid})'>Copiar accesos</button>
+              <button type="button" class="btn-ambar" onclick='abrirEditar(${cid})'>Editar / Caída</button>
+              <button type="button" class="btn-gris" onclick='marcarNoRenovo(${cid})'>${c.estado === "activa" ? "No renovó" : "Reactivar"}</button>
+              <button type="button" class="btn-rojo" onclick='borrarAsignacion(${cid})'>Borrar</button>
             </div>
             <details>
               <summary>Historial (${(c.historial || []).length})</summary>
