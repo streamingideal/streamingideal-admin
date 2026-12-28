@@ -2428,40 +2428,246 @@
       abrirFactura(nuevoCliente.id);
     }
 
+    function envolverTextoCanvas(ctx, texto, maxWidth) {
+      const palabras = String(texto || "").split(/\s+/).filter(Boolean);
+      if (!palabras.length) return [""];
+      const lineas = [];
+      let actual = palabras[0];
+      for (let i = 1; i < palabras.length; i++) {
+        const prueba = actual + " " + palabras[i];
+        if (ctx.measureText(prueba).width <= maxWidth) {
+          actual = prueba;
+        } else {
+          lineas.push(actual);
+          actual = palabras[i];
+        }
+      }
+      lineas.push(actual);
+      return lineas;
+    }
+
     function dibujarFacturaCanvas(c) {
       const servicios = c.servicios || [];
       const total = totalCliente(c, "precio");
-      const saldo = Number(c.saldoPendiente || 0);
+      const saldo = Math.max(0, Number(c.saldoPendiente || 0));
+      const pagado = Math.max(0, Number((total - saldo).toFixed(2)));
       const fecha = c.historial?.[0]?.fecha || fechaLocalISO(0);
+      const folio = `FAC-${String(c.id || Date.now()).slice(-6)}`;
+      const venceProx = vencimientoMasProximo(c);
+      const estadoPago = saldo <= 0 ? "PAGADO" : pagado > 0 ? "ABONADO" : "PENDIENTE";
+
+      const width = 960;
+      const filaAlto = 104;
+      const altoFilas = Math.max(1, servicios.length) * filaAlto;
+      const altoNotas = c.notas ? 76 : 0;
+      const height = 430 + altoFilas + altoNotas;
+
       const canvas = document.createElement("canvas");
-      canvas.width = 900;
-      canvas.height = 420 + Math.max(1, servicios.length) * 74;
+      canvas.width = width;
+      canvas.height = height;
       const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#070d19";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = "rgba(56,189,248,0.45)";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(24, 24, canvas.width - 48, canvas.height - 48);
+
+      const bgGrad = ctx.createLinearGradient(0, 0, width, height);
+      bgGrad.addColorStop(0, "#091326");
+      bgGrad.addColorStop(0.55, "#070d19");
+      bgGrad.addColorStop(1, "#050913");
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      const glowAzul = ctx.createRadialGradient(140, 60, 10, 140, 60, 340);
+      glowAzul.addColorStop(0, "rgba(56, 189, 248, 0.20)");
+      glowAzul.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = glowAzul;
+      ctx.fillRect(0, 0, width, height);
+
+      const glowOro = ctx.createRadialGradient(width - 110, 90, 10, width - 110, 90, 270);
+      glowOro.addColorStop(0, "rgba(250, 204, 21, 0.11)");
+      glowOro.addColorStop(1, "rgba(250, 204, 21, 0)");
+      ctx.fillStyle = glowOro;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.34)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(24, 24, width - 48, height - 48, 26);
+      ctx.stroke();
+
+      const topBar = ctx.createLinearGradient(24, 24, width - 24, 24);
+      topBar.addColorStop(0, "#38bdf8");
+      topBar.addColorStop(0.65, "#2563eb");
+      topBar.addColorStop(1, "#facc15");
+      ctx.fillStyle = topBar;
+      ctx.beginPath();
+      ctx.roundRect(24, 24, width - 48, 6, [26, 26, 0, 0]);
+      ctx.fill();
+
+      const logoGrad = ctx.createLinearGradient(56, 56, 124, 124);
+      logoGrad.addColorStop(0, "#38bdf8");
+      logoGrad.addColorStop(1, "#2563eb");
+      ctx.fillStyle = logoGrad;
+      ctx.beginPath();
+      ctx.roundRect(56, 58, 66, 66, 18);
+      ctx.fill();
+
+      ctx.fillStyle = "#04111f";
+      ctx.font = "800 30px Inter, sans-serif";
+      ctx.fillText("SI", 72, 102);
+
       ctx.fillStyle = "#f8fafc";
       ctx.font = "800 32px Inter, sans-serif";
-      ctx.fillText("STREAMING IDEAL · FACTURA", 56, 88);
-      ctx.font = "700 22px Inter, sans-serif";
-      ctx.fillText(`${c.nombre} · ${fecha}`, 56, 136);
-      let y = 180;
-      servicios.forEach((s) => {
-        ctx.fillStyle = "#cbd5e1";
-        ctx.font = "600 20px Inter, sans-serif";
-        ctx.fillText(`${s.plataforma} (${s.detalle || s.tipo}) · vence ${s.vence} — $${Number(s.precio || 0).toFixed(2)}`, 56, y);
-        y += 54;
+      ctx.fillText("STREAMING IDEAL", 140, 92);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 18px Inter, sans-serif";
+      ctx.fillText("Comprobante digital de servicio · Carúpano", 140, 120);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#7dd3fc";
+      ctx.font = "700 18px JetBrains Mono, monospace";
+      ctx.fillText(folio, width - 56, 84);
+
+      const pillColor = saldo <= 0 ? "#22c55e" : pagado > 0 ? "#facc15" : "#ef4444";
+      const pillBg = saldo <= 0
+        ? "rgba(34, 197, 94, 0.16)"
+        : pagado > 0
+          ? "rgba(250, 204, 21, 0.16)"
+          : "rgba(239, 68, 68, 0.16)";
+      ctx.fillStyle = pillBg;
+      ctx.beginPath();
+      ctx.roundRect(width - 196, 98, 140, 32, 999);
+      ctx.fill();
+      ctx.fillStyle = pillColor;
+      ctx.font = "700 14px Inter, sans-serif";
+      ctx.fillText(estadoPago, width - 126, 119);
+      ctx.textAlign = "left";
+
+      ctx.fillStyle = "rgba(15, 25, 45, 0.88)";
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.18)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(56, 152, width - 112, 94, 18);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 13px Inter, sans-serif";
+      ctx.fillText("CLIENTE", 80, 182);
+      ctx.fillText("FECHA EMISIÓN", 450, 182);
+      ctx.fillText("PRÓX. VENCIMIENTO", 685, 182);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 23px Inter, sans-serif";
+      ctx.fillText(String(c.nombre || "Cliente").slice(0, 26), 80, 218);
+
+      ctx.font = "600 19px JetBrains Mono, monospace";
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(fecha, 450, 218);
+      ctx.fillStyle = "#fde047";
+      ctx.fillText(venceProx, 685, 218);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 14px Inter, sans-serif";
+      ctx.fillText(`DETALLE DE SERVICIOS (${servicios.length})`, 56, 284);
+
+      let y = 300;
+      servicios.forEach((s, idx) => {
+        ctx.fillStyle = "rgba(10, 19, 36, 0.92)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.15)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(56, y, width - 112, 88, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = idx % 2 === 0 ? "#38bdf8" : "#facc15";
+        ctx.beginPath();
+        ctx.roundRect(56, y + 12, 5, 64, 4);
+        ctx.fill();
+
+        const tipoTxt = s.tipo === "cuenta" ? "Cuenta completa" : "Pantalla / Perfil";
+        const rebajaTxt = Number(s.rebaja || 0) > 0 ? ` · -${s.rebaja}%` : "";
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 21px Inter, sans-serif";
+        ctx.fillText(`${s.plataforma}${rebajaTxt}`, 80, y + 36);
+
+        ctx.fillStyle = "#7dd3fc";
+        ctx.font = "600 14px Inter, sans-serif";
+        ctx.fillText(`${tipoTxt} · ${s.metodo || "Pago Móvil"}`, 80, y + 66);
+
+        const detalleSeguro = modoPrivacidad ? "Acceso protegido" : (s.detalle || "Asignado");
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "500 16px JetBrains Mono, monospace";
+        ctx.fillText(`${detalleSeguro.slice(0, 34)} · Vence ${s.vence}`, 360, y + 52);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "700 22px JetBrains Mono, monospace";
+        ctx.fillText(`$${Number(s.precio || 0).toFixed(2)}`, width - 80, y + 42);
+
+        const bsFila = fmtBs(s.precio || 0);
+        if (bsFila) {
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "500 14px JetBrains Mono, monospace";
+          ctx.fillText(bsFila.replace(/^ · /, ""), width - 80, y + 68);
+        }
+        ctx.textAlign = "left";
+
+        y += filaAlto;
       });
-      ctx.fillStyle = "#38bdf8";
-      ctx.font = "800 26px JetBrains Mono, monospace";
-      ctx.fillText(`TOTAL: $${total.toFixed(2)}${fmtBs(total)}`, 56, y + 24);
-      if (saldo > 0) {
-        ctx.fillStyle = "#facc15";
-        ctx.font = "700 20px Inter, sans-serif";
-        ctx.fillText(`Saldo pendiente: $${saldo.toFixed(2)}`, 56, y + 60);
+
+      if (c.notas) {
+        const lineasNota = envolverTextoCanvas(ctx, c.notas, width - 148).slice(0, 2);
+        ctx.fillStyle = "rgba(15, 25, 45, 0.72)";
+        ctx.beginPath();
+        ctx.roundRect(56, y, width - 112, 62, 14);
+        ctx.fill();
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 13px Inter, sans-serif";
+        ctx.fillText("NOTAS", 78, y + 23);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "500 15px Inter, sans-serif";
+        ctx.fillText(lineasNota.join(" · "), 78, y + 46);
+        y += altoNotas;
       }
+
+      const footerY = y + 6;
+      ctx.fillStyle = "rgba(15, 25, 45, 0.96)";
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(56, footerY, width - 112, 112, 18);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 14px Inter, sans-serif";
+      ctx.fillText("ABONADO", 82, footerY + 38);
+      ctx.fillStyle = "#86efac";
+      ctx.font = "700 22px JetBrains Mono, monospace";
+      ctx.fillText(`$${pagado.toFixed(2)}`, 82, footerY + 74);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 14px Inter, sans-serif";
+      ctx.fillText("SALDO PENDIENTE", 265, footerY + 38);
+      ctx.fillStyle = saldo > 0 ? "#fde047" : "#94a3b8";
+      ctx.font = "700 22px JetBrains Mono, monospace";
+      ctx.fillText(`$${saldo.toFixed(2)}`, 265, footerY + 74);
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#7dd3fc";
+      ctx.font = "700 14px Inter, sans-serif";
+      ctx.fillText("TOTAL A PAGAR", width - 82, footerY + 38);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 30px JetBrains Mono, monospace";
+      ctx.fillText(`$${total.toFixed(2)}`, width - 82, footerY + 74);
+      const bsTotal = fmtBs(total);
+      if (bsTotal) {
+        ctx.fillStyle = "#fde047";
+        ctx.font = "600 15px JetBrains Mono, monospace";
+        ctx.fillText(bsTotal.replace(/^ · /, ""), width - 82, footerY + 99);
+      }
+      ctx.textAlign = "left";
+
       return canvas;
     }
 
